@@ -1,0 +1,10 @@
+- insert:
+    - id: niubashi-contract-mcp
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: niubashi
+        transport: stdio
+        command: python3
+        args: ["/Users/macbook/Documents/newplus/niubashi/dsh_contract_bridge.py"]
+        cwd: /Users/macbook/Documents/newplus/niubashi
+        failOnStartupError: true

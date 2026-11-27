@@ -1,0 +1,6 @@
+{
+  "niubashi-contract-mcp": {
+    "title": "Niubashi Contract Bridge",
+    "description": "Reads local Niubashi contracts and returns structured values for user-confirmed entry."
+  }
+}

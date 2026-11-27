@@ -1,0 +1,6 @@
+{
+  "niubashi-contract-mcp": {
+    "title": "牛巴士合同桥",
+    "description": "在本机读取牛巴士合同并回传结构化识别结果，由用户确认后填入。"
+  }
+}
