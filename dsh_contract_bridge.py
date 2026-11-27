@@ -45,6 +45,7 @@ def handle_tool(name,args):
 
 def mcp_loop():
     for line in sys.stdin:
+        req=None
         try:
             req=json.loads(line); method=req.get('method'); req_id=req.get('id')
             if req_id is None: continue
@@ -57,7 +58,10 @@ def mcp_loop():
                 print(json.dumps({'jsonrpc':'2.0','id':req_id,'error':{'code':-32601,'message':'Method not found'}}),flush=True); continue
             print(json.dumps({'jsonrpc':'2.0','id':req_id,'result':result},ensure_ascii=False),flush=True)
         except Exception as e:
-            if req.get('id') is not None: print(json.dumps(tool_reply(req.get('id'),{'error':str(e)},True),ensure_ascii=False),flush=True)
+            req_id=req.get('id') if isinstance(req,dict) else None
+            if req_id is not None:
+                try: print(json.dumps(tool_reply(req_id,{'error':str(e)},True),ensure_ascii=False),flush=True)
+                except Exception: pass
 
 class Handler(BaseHTTPRequestHandler):
     def log_message(self,*args): pass
