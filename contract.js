@@ -32,6 +32,19 @@ function paintParty(){
   if(b) b.classList.toggle('on',contractParty==='buyer');
   if(sel) sel.classList.toggle('on',contractParty==='seller');
 }
+/* 运费谁承担：只有在"不是你承担"时才填 0；你自己承担就是成本，保留实际值 */
+function resolveFreight(fields,borneBy){
+  const out=Object.assign({},fields); let note='';
+  if(borneBy==='seller'){
+    if(contractParty==='buyer'){ out.freight=0; note='合同约定运费由乙方承担——你是买方，运费成本按 0 计。'; }
+    else note='合同约定运费由你（乙方）承担——运费是你的成本，这里不会填 0，请按实际单车运费填（当前保留原值）。';
+  }else if(borneBy==='buyer'){
+    if(contractParty==='seller') out.freight=0;
+    else note='合同约定运费由甲方承担，你的运费成本按 0 计。';
+  }
+  return {fields:out,note};
+}
+
 /* 用合同部位单价反推：折合活牛多少元/kg（出成：净肉36%、排骨6.5%、碎腩4%） */
 function liveEquivalent(f){
   const v=(Number(f.s1price)||0)*0.36+(Number(f.s2price)||0)*0.065+(Number(f.s3price)||0)*0.04;
@@ -195,7 +208,9 @@ function normalizeContract(raw){
     key:String(c.key||''),label:String(c.label||c.key||''),value:Number(c.value),
     range:Array.isArray(c.range)?c.range.map(Number):[null,null],unit:String(c.unit||''),ok:c.ok!==false
   })).slice(0,20):[];
-  return {fields,evidence,summary:String(raw.summary||''),risks:Array.isArray(raw.risks)?raw.risks.slice(0,8).map(String):[],checks};
+  const borne=(raw.freightBorneBy==='seller'||raw.freightBorneBy==='buyer')?raw.freightBorneBy:null;
+  return {fields,evidence,summary:String(raw.summary||''),risks:Array.isArray(raw.risks)?raw.risks.slice(0,8).map(String):[],checks,
+          freightBorneBy:borne,freightEvidence:String(raw.freightEvidence||'')};
 }
 function showContractReview(raw){
   let data; try{data=normalizeContract(raw);}catch(e){alert('识别结果不完整：'+e.message);return;}
@@ -204,12 +219,13 @@ function showContractReview(raw){
   document.getElementById('contractReview').style.display='';
   const body=document.getElementById('contractReviewBody'); body.innerHTML='';
   const isBuyer=contractParty==='buyer';
-  const keys=Object.keys(data.fields).filter(k=>!(isBuyer&&PRICE_KEYS.includes(k)));
+  const rf=resolveFreight(data.fields,data.freightBorneBy); const f=rf.fields;
+  const keys=Object.keys(f).filter(k=>!(isBuyer&&PRICE_KEYS.includes(k)));
   if(!keys.length){body.innerHTML='<tr><td colspan="3">没有识别到可填入的明确数值，当前参数不会修改。</td></tr>';}
   keys.forEach(key=>{
     const input=document.querySelector('[name="'+key+'"]'),old=input?input.value:'';
-    const tr=document.createElement('tr'); tr.className=String(old)!==String(data.fields[key])?'changed':'';
-    [CONTRACT_FIELDS[key],old||'0',String(data.fields[key])].forEach(value=>{const td=document.createElement('td');td.textContent=value;tr.appendChild(td);});
+    const tr=document.createElement('tr'); tr.className=String(old)!==String(f[key])?'changed':'';
+    [CONTRACT_FIELDS[key],old||'0',String(f[key])].forEach(value=>{const td=document.createElement('td');td.textContent=value;tr.appendChild(td);});
     if(data.evidence[key]){const small=document.createElement('div');small.className='contract-evidence';small.textContent='依据：'+data.evidence[key];tr.firstChild.appendChild(small);}
     body.appendChild(tr);
   });
@@ -222,7 +238,8 @@ function showContractReview(raw){
       ? '⚠ 口径核对：'+bad.map(c=>c.label+' '+c.value+c.unit+'（行业常见 '+c.range[0]+'–'+c.range[1]+'）').join('；')+' —— 超出区间，请确认单位或口径。'
       : '✓ 口径核对：'+data.checks.length+' 项数值均在行业常见区间内。');
   }
-  const eq=liveEquivalent(data.fields);
+  if(rf.note) notes.push(rf.note);
+  const eq=liveEquivalent(f);
   if(eq) notes.push('按这份合同的部位单价折合活牛约 '+eq+' 元/kg（2025 年主产省活牛均价 26–28 元/kg，可据此判断这单贵不贵）。');
   if(data.risks.length) notes.push('条款提示：'+data.risks.join('；'));
   const enabled=new Set(); keys.forEach(key=>Object.entries(MODULE_DEFS).forEach(([module,def])=>{if(def.fields.includes(key)&&V.modules[module]===false) enabled.add(MODULE_DEFS[module].label);}));
@@ -233,7 +250,8 @@ function showContractReview(raw){
 function applyContract(){
   if(!contractPending) return;
   const enabled=new Set();
-  Object.entries(contractPending.fields).forEach(([key,value])=>{
+  const f=resolveFreight(contractPending.fields,contractPending.freightBorneBy).fields;
+  Object.entries(f).forEach(([key,value])=>{
     if(contractParty==='buyer'&&PRICE_KEYS.includes(key)) return;
     const input=document.querySelector('[name="'+key+'"]'); if(!input) return;
     input.value=value;

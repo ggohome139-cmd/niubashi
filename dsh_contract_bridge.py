@@ -172,14 +172,17 @@ def parse_contract(text):
         if m and key:
             put(key,_per_kg(m.group(1),m.group(2)),m.group(0))
 
-    # 运费承担方
-    m=re.search(r'(?:运费|运输费)[^。；]{0,60}?由\s*(乙方|供方|卖方|甲方|购方|买方)\s*承担',t)
+    # 运费承担方：不直接填 0 —— 谁承担取决于你在合同里是哪一方（由网页按身份决定）
+    freight_borne_by=None
+    m=re.search(r'(?:运费|运输费|运输过程中[^。；]{0,20}费用)[^。；]{0,60}?由\s*(乙方|供方|卖方|甲方|购方|买方)\s*承担',t)
     if m:
-        if m.group(1) in ('乙方','供方','卖方'):
-            put('freight',0,m.group(0))
+        freight_borne_by='seller' if m.group(1) in ('乙方','供方','卖方') else 'buyer'
+        freight_evidence=m.group(0)
     else:
         m=re.search(r'运费[^。；]{0,20}?(?:包含在|已含|不再另计)',t)
-        if m: put('freight',0,m.group(0))
+        if m:
+            freight_borne_by='seller'
+            freight_evidence=m.group(0)
 
     # 屠宰率 / 净肉率 / 分割损耗
     m=re.search(r'屠宰率[^0-9。；]{0,8}?'+NUM+r'\s*%',t)
@@ -238,7 +241,9 @@ def parse_contract(text):
                      + '、'.join('%s %g%s（常见 %g–%g）' % (c['label'],c['value'],c['unit'],c['range'][0],c['range'][1]) for c in bad))
 
     return {'fields':fields,'evidence':evidence,'summary':' '.join(notes),
-            'risks':risks[:6],'text':text,'checks':checks}
+            'risks':risks[:6],'text':text,'checks':checks,
+            'freightBorneBy':freight_borne_by,
+            'freightEvidence':(freight_evidence if freight_borne_by else '')}
 
 # ---------------------------------------------------------------- MCP
 
