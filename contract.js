@@ -17,12 +17,33 @@ const CONTRACT_FIELDS={
 const CONTRACT_HINT='拖入合同文件即刻识别；识别不准时再点「交给 DSH 深度识别」。';
 let contractRequestId='',contractPending=null,contractPoll=null;
 
+/* 合同里我是哪一方：seller=乙方供肉方（合同价=我的出货价）；buyer=甲方买肉方（合同价=我的进货价） */
+let contractParty='seller';
+try{contractParty=localStorage.getItem('niubashi_party')||'seller';}catch(e){}
+const PRICE_KEYS=['s1price','s2price','s3price'];
+function setParty(p){
+  contractParty=(p==='buyer')?'buyer':'seller';
+  try{localStorage.setItem('niubashi_party',contractParty);}catch(e){}
+  paintParty();
+  if(contractPending) showContractReview(contractPending);
+}
+function paintParty(){
+  const b=document.getElementById('partyBuyer'), sel=document.getElementById('partySeller');
+  if(b) b.classList.toggle('on',contractParty==='buyer');
+  if(sel) sel.classList.toggle('on',contractParty==='seller');
+}
+/* 用合同部位单价反推：折合活牛多少元/kg（出成：净肉36%、排骨6.5%、碎腩4%） */
+function liveEquivalent(f){
+  const v=(Number(f.s1price)||0)*0.36+(Number(f.s2price)||0)*0.065+(Number(f.s3price)||0)*0.04;
+  return v>0?Math.round(v*10)/10:null;
+}
+
 /* ---------------------------------------------------------------- 窗口 */
 function openContract(){
   document.getElementById('contractModal').classList.add('open');
   try{contractRequestId=localStorage.getItem('niubashi_contract_request')||'';}catch(e){}
   if(contractRequestId&&!contractPending) pollContract();
-  checkBridge();
+  checkBridge(); paintParty();
 }
 async function checkBridge(){
   const box=document.getElementById('contractBridgeWarn'); if(!box) return;
@@ -182,7 +203,8 @@ function showContractReview(raw){
   document.getElementById('contractInputView').style.display='none';
   document.getElementById('contractReview').style.display='';
   const body=document.getElementById('contractReviewBody'); body.innerHTML='';
-  const keys=Object.keys(data.fields);
+  const isBuyer=contractParty==='buyer';
+  const keys=Object.keys(data.fields).filter(k=>!(isBuyer&&PRICE_KEYS.includes(k)));
   if(!keys.length){body.innerHTML='<tr><td colspan="3">没有识别到可填入的明确数值，当前参数不会修改。</td></tr>';}
   keys.forEach(key=>{
     const input=document.querySelector('[name="'+key+'"]'),old=input?input.value:'';
@@ -191,13 +213,17 @@ function showContractReview(raw){
     if(data.evidence[key]){const small=document.createElement('div');small.className='contract-evidence';small.textContent='依据：'+data.evidence[key];tr.firstChild.appendChild(small);}
     body.appendChild(tr);
   });
-  const notes=[]; if(data.summary) notes.push(data.summary);
+  const notes=[];
+  if(isBuyer) notes.push('你的身份：甲方 · 买肉方。合同里的部位单价是你的进货价，不会填进「出货价」——填进去利润会虚高。其它字段（活重、运费、账期）照填。');
+  if(data.summary) notes.push(data.summary);
   if(data.checks&&data.checks.length){
     const bad=data.checks.filter(c=>!c.ok);
     notes.push(bad.length
       ? '⚠ 口径核对：'+bad.map(c=>c.label+' '+c.value+c.unit+'（行业常见 '+c.range[0]+'–'+c.range[1]+'）').join('；')+' —— 超出区间，请确认单位或口径。'
       : '✓ 口径核对：'+data.checks.length+' 项数值均在行业常见区间内。');
   }
+  const eq=liveEquivalent(data.fields);
+  if(eq) notes.push('按这份合同的部位单价折合活牛约 '+eq+' 元/kg（2025 年主产省活牛均价 26–28 元/kg，可据此判断这单贵不贵）。');
   if(data.risks.length) notes.push('条款提示：'+data.risks.join('；'));
   const enabled=new Set(); keys.forEach(key=>Object.entries(MODULE_DEFS).forEach(([module,def])=>{if(def.fields.includes(key)&&V.modules[module]===false) enabled.add(MODULE_DEFS[module].label);}));
   if(enabled.size) notes.push('确认后将重新启用：'+[...enabled].join('、')+'。');
@@ -208,6 +234,7 @@ function applyContract(){
   if(!contractPending) return;
   const enabled=new Set();
   Object.entries(contractPending.fields).forEach(([key,value])=>{
+    if(contractParty==='buyer'&&PRICE_KEYS.includes(key)) return;
     const input=document.querySelector('[name="'+key+'"]'); if(!input) return;
     input.value=value;
     Object.entries(MODULE_DEFS).forEach(([module,def])=>{if(def.fields.includes(key)&&V.modules[module]===false) enabled.add(module);});
@@ -217,8 +244,8 @@ function applyContract(){
   alert('合同数据已填入，利润与经营结论已重新计算。');
 }
 document.addEventListener('keydown',e=>{if(e.key==='Escape') closeContract();});
-document.addEventListener('DOMContentLoaded',initContractDrop);
-if(document.readyState!=='loading') initContractDrop();
+document.addEventListener('DOMContentLoaded',()=>{initContractDrop();paintParty();});
+if(document.readyState!=='loading'){initContractDrop();paintParty();}
 
 /* 线上版：改掉首页说明，避免误导用户去拖文件 */
 if(IS_ONLINE){

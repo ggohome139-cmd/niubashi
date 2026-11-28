@@ -161,6 +161,9 @@
   .primary{border:0;background:var(--green);color:#fff;border-radius:7px;padding:9px 16px;cursor:pointer;font-weight:700}
   .secondary{border:1px solid #bdc9c1;background:#fff;color:var(--green-d);border-radius:7px;padding:8px 14px;cursor:pointer}
   .primary:disabled,.secondary:disabled{opacity:.5;cursor:not-allowed}
+  .party{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 12px;font-size:13px;color:var(--ink2)}
+  .party button{padding:6px 14px;border:1px solid #cfd8d0;background:#fff;border-radius:16px;font-size:13px;cursor:pointer;color:#44504a}
+  .party button.on{background:var(--green);border-color:var(--green);color:#fff;font-weight:600}
   .bridge-warn{margin:0 0 12px;padding:10px 13px;background:#fff4f4;border:1px solid #f0c0c0;border-radius:8px;font-size:12.5px;line-height:1.75;color:#8a2b2b}
   .bridge-warn b{color:#a11}
   .contract-status{padding:10px 12px;background:#f4f6f4;border-radius:7px;margin-top:10px;font-size:12.5px;line-height:1.7}
@@ -478,6 +481,11 @@
     </div>
     <p class="hint">把合同文件拖进来即可：本机直接读 Word / PDF 里的文字并识别，文件不上传、不联网。识别结果先给你核对，确认后才改测算。</p>
     <div class="bridge-warn" id="contractBridgeWarn" style="display:none"></div>
+    <div class="party">
+      <span>这份合同里我是：</span>
+      <button id="partyBuyer" onclick="setParty('buyer')">甲方 · 买肉方</button>
+      <button id="partySeller" onclick="setParty('seller')">乙方 · 供肉方</button>
+    </div>
     <div id="contractInputView">
       <div class="dropzone" id="contractDrop" onclick="pickContractFile()">
         <div class="dz-icon">📄</div>
