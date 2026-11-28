@@ -1,5 +1,9 @@
 /* 牛巴士合同识别：拖文件 → 本机解析 → 核对 → 回填。文件不出本机。 */
 const CONTRACT_BRIDGE='http://127.0.0.1:8765';
+const IS_ONLINE=location.protocol==='https:';
+const BRIDGE_HINT=IS_ONLINE
+  ? '当前打开的是线上版（github.io），浏览器安全策略不允许网页访问你电脑上的文件服务。做合同识别请双击桌面「牛巴士.command」，用打开的本地版（本机地址 127.0.0.1:8000）——功能完全一样。'
+  : '请先双击桌面「牛巴士.command」启动本机服务，再重试。';
 const CONTRACT_FIELDS={
   heads:'采购数量（头）',liveWt:'头均出栏活重（kg）',livePrice:'活牛收购价（元/kg）',agentFee:'中介费（元/头）',
   freight:'单头运费（元/头）',shrink:'运输失重率（%）',escortFee:'押运/换证费（元/头）',transIns:'运输保险（%）',deathRes:'死亡准备（%）',unloadFee:'过磅卸车（元/头）',
@@ -18,6 +22,17 @@ function openContract(){
   document.getElementById('contractModal').classList.add('open');
   try{contractRequestId=localStorage.getItem('niubashi_contract_request')||'';}catch(e){}
   if(contractRequestId&&!contractPending) pollContract();
+  checkBridge();
+}
+async function checkBridge(){
+  const box=document.getElementById('contractBridgeWarn'); if(!box) return;
+  let ok=false;
+  try{ const r=await fetch(CONTRACT_BRIDGE+'/status',{cache:'no-store'}); ok=r.ok; }catch(e){ ok=false; }
+  if(ok){ box.style.display='none'; return; }
+  box.style.display='';
+  box.innerHTML=IS_ONLINE
+    ? '⚠️ <b>线上版读不了本机文件</b>：浏览器安全策略禁止网页访问你电脑上的文件。请双击桌面「<b>牛巴士.command</b>」，用打开的本地版做合同识别（功能完全一样）。<br>若浏览器弹出「允许访问本地网络」，选择允许后可继续在本页使用。'
+    : '⚠️ <b>没连上本机合同服务</b>：请先双击桌面「<b>牛巴士.command</b>」启动，再点这里重试。';
 }
 function closeContract(){document.getElementById('contractModal').classList.remove('open');}
 function resetContract(){
@@ -82,7 +97,7 @@ async function handleContractFile(file){
       setContractStatus('文件已读取（'+(data.chars||0)+' 字），但本机规则没有识别到明确数值。可核对下方原文，或点「交给 DSH 深度识别」。');
     }
   }catch(e){
-    setContractStatus('解析失败：'+(e.message||e)+'。请先双击桌面「牛巴士.command」启动本机服务，再重试。');
+    setContractStatus(e.offline ? (e.message+'。'+BRIDGE_HINT) : ('解析失败：'+(e.message||e)));
   }finally{btn.disabled=false;}
 }
 
@@ -91,7 +106,7 @@ async function postExtract(filename,b64){
   try{
     res=await fetch(CONTRACT_BRIDGE+'/extract',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({filename,data:b64})});
   }catch(e){
-    throw new Error('没连上本机服务');
+    const err=new Error('没连上本机合同服务'); err.offline=true; throw err;
   }
   let data={}; try{data=await res.json();}catch(e){}
   if(!res.ok||data.error) throw new Error(data.error||('HTTP '+res.status));
@@ -110,7 +125,7 @@ async function autoFillFromText(){
     if(n) showContractReview(data);
     else setContractStatus('没有识别到明确数值。可以点「交给 DSH 深度识别」。');
   }catch(e){
-    setContractStatus('识别失败：'+(e.message||e)+'。请确认本机服务已启动。');
+    setContractStatus(e.offline ? (e.message+'。'+BRIDGE_HINT) : ('识别失败：'+(e.message||e)));
   }finally{btn.disabled=false;}
 }
 
@@ -129,7 +144,7 @@ async function submitContract(){
     setContractStatus('合同已暂存在本机。现在请在 DSH 对话中发送：识别牛巴士合同。此窗口会自动接收结果，请勿关闭。');
     pollContract();
   }catch(e){
-    setContractStatus('未连接本机服务。请先双击桌面「牛巴士.command」启动，再重试。');
+    setContractStatus('没连上本机合同服务。'+BRIDGE_HINT);
   }finally{if(btn) btn.disabled=false;}
 }
 function pollContract(){
@@ -193,3 +208,9 @@ function applyContract(){
 document.addEventListener('keydown',e=>{if(e.key==='Escape') closeContract();});
 document.addEventListener('DOMContentLoaded',initContractDrop);
 if(document.readyState!=='loading') initContractDrop();
+
+/* 线上版：改掉首页说明，避免误导用户去拖文件 */
+if(IS_ONLINE){
+  const n=document.getElementById('contractNotice');
+  if(n) n.innerHTML='📄 <b>合同识别</b>：当前是<b>线上版</b>，浏览器安全策略不允许网页读取你电脑上的文件。做合同识别请双击桌面「<b>牛巴士.command</b>」，用打开的本地版——能直接把 <b>Word / PDF 合同拖进去</b>，识别后先列对照表让你核对，确认才改测算。';
+}

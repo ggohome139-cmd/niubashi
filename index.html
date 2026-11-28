@@ -161,6 +161,8 @@
   .primary{border:0;background:var(--green);color:#fff;border-radius:7px;padding:9px 16px;cursor:pointer;font-weight:700}
   .secondary{border:1px solid #bdc9c1;background:#fff;color:var(--green-d);border-radius:7px;padding:8px 14px;cursor:pointer}
   .primary:disabled,.secondary:disabled{opacity:.5;cursor:not-allowed}
+  .bridge-warn{margin:0 0 12px;padding:10px 13px;background:#fff4f4;border:1px solid #f0c0c0;border-radius:8px;font-size:12.5px;line-height:1.75;color:#8a2b2b}
+  .bridge-warn b{color:#a11}
   .contract-status{padding:10px 12px;background:#f4f6f4;border-radius:7px;margin-top:10px;font-size:12.5px;line-height:1.7}
   .review-table{margin-top:12px}.review-table td:nth-child(2),.review-table td:nth-child(3){text-align:right}
   .review-table tr.changed td{background:#f0f8f3}
@@ -186,7 +188,7 @@
 
 <div class="wrap">
 
-  <div class="notice">📄 <b>合同识别</b>：点右上角「📄 合同识别」，把 <b>Word / PDF 合同直接拖进去</b>——本机读取文字、自动填入活重·单价·运费·账期等字段，不用手抄。文件只在本机解析，不上传、不联网；填入前会先列出对照表让你核对。</div>
+  <div class="notice" id="contractNotice">📄 <b>合同识别</b>：点右上角「📄 合同识别」，把 <b>Word / PDF 合同直接拖进去</b>——本机读取文字、自动填入活重·单价·运费·账期等字段，不用手抄。文件只在本机解析，不上传、不联网；填入前会先列出对照表让你核对。</div>
 
   <div class="kpis">
     <div class="kpi"><div class="lab">单头总成本</div><div class="val" id="kCost">–</div><div class="unit">元/头（批次 <span id="kBatchN">–</span> 头）</div></div>
@@ -475,6 +477,7 @@
       <button class="modal-close" onclick="closeContract()" aria-label="关闭">×</button>
     </div>
     <p class="hint">把合同文件拖进来即可：本机直接读 Word / PDF 里的文字并识别，文件不上传、不联网。识别结果先给你核对，确认后才改测算。</p>
+    <div class="bridge-warn" id="contractBridgeWarn" style="display:none"></div>
     <div id="contractInputView">
       <div class="dropzone" id="contractDrop" onclick="pickContractFile()">
         <div class="dz-icon">📄</div>
