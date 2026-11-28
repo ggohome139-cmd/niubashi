@@ -303,10 +303,10 @@
 
       <div class="card">
         <h3><span class="tag">产出</span>出肉率与产品结构</h3>
-        <p class="hint">出肉率以<strong>宰前活重</strong>（出栏重扣除运输失重）为基数。良种育肥西门塔尔屠宰率约 58–60%、净肉率 45–50%；普通黄牛净肉率常为 35–42%。</p>
+        <p class="hint">出成率以<strong>宰前活重</strong>（出栏重扣除运输失重）为基数。<strong>剔骨净肉</strong>约 41–45%；<strong>排骨、牛腩带骨整块卖</strong>时骨随肉计价，可售分割品合计 46–48%。良种育肥西门塔尔屠宰率约 58–60%，普通黄牛低 3–5 个点。</p>
         <div class="row">
           <div class="f"><label>屠宰率（带骨胴体）</label><input name="dressRate" type="number" step="0.5"><span class="def">% 宰前重</span></div>
-          <div class="f"><label>净肉率（剔骨净肉）</label><input name="meatRate" type="number" step="0.5"><span class="def">% 宰前重</span></div>
+          <div class="f"><label>可售分割品出成率</label><input name="meatRate" type="number" step="0.5"><span class="def">% 宰前重 · 含带骨排骨</span></div>
           <div class="f"><label>牛骨回收价</label><input name="bonePrice" type="number" step="0.1"><span class="def">元/公斤（胴体−净肉）</span></div>
         </div>
         <div class="note" id="wtNote"></div>
@@ -345,7 +345,7 @@
 
       <div class="card">
         <h3><span class="tag">销售</span>分割肉渠道售价</h3>
-        <p class="hint">按可售净肉的销售结构填写，三档占比之和应为 100%。2025 年牛肉集贸市场均价约 62–70 元/公斤，分割部位价差很大。</p>
+        <p class="hint">按可售分割品的销售结构填写，三档占比之和应为 100%。排骨、牛腩带骨整块卖时，把带骨骨重计入上一张卡的出成率，价格按带骨价填。2025 年牛肉集贸市场均价约 62–70 元/公斤，部位价差很大。</p>
         <div class="row">
           <div class="f"><label>高端部位占比(里脊/眼肉/上脑)</label><input name="s1share" type="number" step="1"><span class="def">%</span></div>
           <div class="f"><label>高端出货价</label><input name="s1price" type="number" step="1"><span class="def">元/公斤</span></div>
@@ -514,7 +514,7 @@ const DEFAULTS = {
   agentFee:50, originQua:3, catchFee:20,
   freight:80, shrink:1.5, escortFee:2, transIns:0.05, deathRes:0.1, unloadFee:8,
   slaughterFee:300, slaughterQua:6, chillFee:40, cutPack:60, cutLoss:3, coldStore:30, plantOH:50, harmless:5,
-  dressRate:58, meatRate:45, bonePrice:1.5,
+  dressRate:58, meatRate:47, bonePrice:1.5,
   offalMode:'set', offalSetPrice:1000,
   ob_baiye_w:3.5, ob_baiye_p:50, ob_du_w:8, ob_du_p:26, ob_chang_w:7, ob_chang_p:18,
   ob_zang_w:12, ob_zang_p:16, ob_tou_w:15, ob_tou_p:10, ob_she_w:1.5, ob_she_p:60,
@@ -1049,7 +1049,7 @@ function resetAll(){
 function exportTxt(){
   const m=calc();
   let t='牛巴士 · 活牛供应链全链条成本利润测算单\n导出时间：'+new Date().toLocaleString('zh-CN')+'\n';
-  t+='='.repeat(46)+'\n【参数】采购 '+m.p.heads+' 头；头均活重 '+m.p.liveWt+'kg；活牛价 '+m.p.livePrice+' 元/kg；屠宰率 '+m.p.dressRate+'%；净肉率 '+m.p.meatRate+'%\n\n';
+  t+='='.repeat(46)+'\n【参数】采购 '+m.p.heads+' 头；头均活重 '+m.p.liveWt+'kg；活牛价 '+m.p.livePrice+' 元/kg；屠宰率 '+m.p.dressRate+'%；可售分割品出成率 '+m.p.meatRate+'%\n\n';
   t+='【成本结构（元/头）】\n';
   m.groups.forEach(g=>{g.items.forEach(it=>{t+=g.name+'  '+it[0]+'：'+fmt(it[1])+'\n';});t+='  小计：'+fmt(g.subtotal)+'\n';});
   t+='总成本：'+fmt(m.costTotal)+' 元/头\n\n【收入（元/头）】\n';

@@ -170,7 +170,11 @@ function normalizeContract(raw){
     const n=Number(value); if(!Number.isFinite(n)||n<0) return;
     fields[key]=n;
   });
-  return {fields,evidence,summary:String(raw.summary||''),risks:Array.isArray(raw.risks)?raw.risks.slice(0,8).map(String):[]};
+  const checks=Array.isArray(raw.checks)?raw.checks.filter(c=>c&&typeof c==='object').map(c=>({
+    key:String(c.key||''),label:String(c.label||c.key||''),value:Number(c.value),
+    range:Array.isArray(c.range)?c.range.map(Number):[null,null],unit:String(c.unit||''),ok:c.ok!==false
+  })).slice(0,20):[];
+  return {fields,evidence,summary:String(raw.summary||''),risks:Array.isArray(raw.risks)?raw.risks.slice(0,8).map(String):[],checks};
 }
 function showContractReview(raw){
   let data; try{data=normalizeContract(raw);}catch(e){alert('识别结果不完整：'+e.message);return;}
@@ -187,7 +191,14 @@ function showContractReview(raw){
     if(data.evidence[key]){const small=document.createElement('div');small.className='contract-evidence';small.textContent='依据：'+data.evidence[key];tr.firstChild.appendChild(small);}
     body.appendChild(tr);
   });
-  const notes=[]; if(data.summary) notes.push(data.summary); if(data.risks.length) notes.push('条款提示：'+data.risks.join('；'));
+  const notes=[]; if(data.summary) notes.push(data.summary);
+  if(data.checks&&data.checks.length){
+    const bad=data.checks.filter(c=>!c.ok);
+    notes.push(bad.length
+      ? '⚠ 口径核对：'+bad.map(c=>c.label+' '+c.value+c.unit+'（行业常见 '+c.range[0]+'–'+c.range[1]+'）').join('；')+' —— 超出区间，请确认单位或口径。'
+      : '✓ 口径核对：'+data.checks.length+' 项数值均在行业常见区间内。');
+  }
+  if(data.risks.length) notes.push('条款提示：'+data.risks.join('；'));
   const enabled=new Set(); keys.forEach(key=>Object.entries(MODULE_DEFS).forEach(([module,def])=>{if(def.fields.includes(key)&&V.modules[module]===false) enabled.add(MODULE_DEFS[module].label);}));
   if(enabled.size) notes.push('确认后将重新启用：'+[...enabled].join('、')+'。');
   notes.push('未列出的字段保持原值；利润由牛巴士公式重新计算。');

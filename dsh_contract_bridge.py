@@ -101,6 +101,33 @@ def _per_kg(v, unit):
 
 CUT_WORDS=('净肉','排骨','碎腩','尾碎','分割','胴体')
 
+# ---------------------------------------------------------------- 行业口径校验
+_INDUSTRY=None
+def industry():
+    """读同目录 industry.json；读不到就退回空表，识别照常进行。"""
+    global _INDUSTRY
+    if _INDUSTRY is None:
+        try:
+            _INDUSTRY=json.loads((ROOT/'industry.json').read_text(encoding='utf-8'))
+        except Exception:
+            _INDUSTRY={}
+    return _INDUSTRY
+
+def industry_checks(fields):
+    """把识别值与行业区间比对，超区间只提示、不修改。"""
+    out=[]
+    for f in industry().get('fields',[]):
+        k=f.get('key')
+        if k not in fields: continue
+        lo,hi=f.get('range',[None,None])
+        try: v=float(fields[k])
+        except Exception: continue
+        if lo is None: continue
+        ok=lo<=v<=hi
+        out.append({'key':k,'label':f.get('label',k),'value':v,
+                    'range':[lo,hi],'unit':f.get('unit',''),'ok':ok,'note':f.get('note','')})
+    return out
+
 def parse_contract(text):
     """保守规则识别：只在关键词紧邻数值时取数，取不到就不填。"""
     fields,evidence={},{}
@@ -204,8 +231,14 @@ def parse_contract(text):
         notes.append('部位单价已按“净肉→高端 / 排骨→中端 / 碎腩→普通”映射，若与你的分档习惯不同请手动调整。')
     notes.append('未列出的字段保持原值，不会修改。')
 
+    checks=industry_checks(fields)
+    bad=[c for c in checks if not c['ok']]
+    if bad:
+        notes.append('以下数值超出行业常见区间，请人工核对：'
+                     + '、'.join('%s %g%s（常见 %g–%g）' % (c['label'],c['value'],c['unit'],c['range'][0],c['range'][1]) for c in bad))
+
     return {'fields':fields,'evidence':evidence,'summary':' '.join(notes),
-            'risks':risks[:6],'text':text}
+            'risks':risks[:6],'text':text,'checks':checks}
 
 # ---------------------------------------------------------------- MCP
 

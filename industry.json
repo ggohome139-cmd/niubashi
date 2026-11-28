@@ -1,0 +1,34 @@
+{
+  "version": "2025.11",
+  "source": "行业通行区间（农业农村部及主产省畜牧部门监测口径 + 屠宰分割通用出成），非单一企业结算单",
+  "fields": [
+    { "key": "liveWt",     "label": "头均活重",         "unit": "kg",    "range": [350, 750], "note": "600kg ≈ 1200 斤" },
+    { "key": "livePrice",  "label": "活牛价",           "unit": "元/kg", "range": [20, 36],   "note": "2025 年主产省约 26–28" },
+    { "key": "gatePrice",  "label": "到场活牛价",       "unit": "元/kg", "range": [20, 38] },
+    { "key": "dressRate",  "label": "屠宰率",           "unit": "%",     "range": [52, 62],   "note": "胴体 ÷ 宰前活重" },
+    { "key": "meatRate",   "label": "可售分割品出成率", "unit": "%",     "range": [40, 50],   "note": "含带骨排骨；剔骨净肉约 41–45%" },
+    { "key": "s1price",    "label": "净肉（高端）",     "unit": "元/kg", "range": [65, 100] },
+    { "key": "s2price",    "label": "排骨带骨（中端）", "unit": "元/kg", "range": [45, 72] },
+    { "key": "s3price",    "label": "碎腩（普通）",     "unit": "元/kg", "range": [28, 55] },
+    { "key": "freight",    "label": "单头运费",         "unit": "元/头", "range": [0, 500] },
+    { "key": "finDays",    "label": "账期",             "unit": "天",    "range": [0, 180] },
+    { "key": "finRate",    "label": "资金成本",         "unit": "%",     "range": [0, 12] }
+  ],
+  "yieldLadder": {
+    "dressing": [55, 58],
+    "boneless": [41, 45],
+    "basket": [43, 47],
+    "bone": [8, 10],
+    "fatLoss": [5, 7],
+    "note": "可售分割品合计 = 剔骨净肉 + 带骨排骨多出来的骨重（1.5–2.5 个点）"
+  },
+  "parts": [
+    { "part": "净肉（去骨）", "yield": [33, 38], "price": [70, 95] },
+    { "part": "排骨（带骨）", "yield": [5, 8],   "price": [50, 70] },
+    { "part": "碎腩 / 牛腩",  "yield": [3, 5],   "price": [35, 50] },
+    { "part": "尾碎 / 牛尾",  "yield": [1, 2],   "price": [25, 38] },
+    { "part": "牛皮",         "yield": null,     "price": [40, 90], "unit": "元/张" },
+    { "part": "牛骨",         "yield": [8, 10],  "price": [1, 2] },
+    { "part": "整套下水",     "yield": null,     "price": [300, 800], "unit": "元/套" }
+  ]
+}
