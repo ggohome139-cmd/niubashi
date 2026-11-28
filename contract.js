@@ -12,6 +12,7 @@ const CONTRACT_FIELDS={
   platform:'平台扣点（%）',delivery:'终端配送（元/头）',saleLoss:'损耗滞销（%）',bonus:'销售提成（%）',mkt:'营销费（%）',tax:'综合税费（%）',
   finRatio:'融资比例（%）',finDays:'资金占用（天）',finRate:'融资年利率（%）',guarRate:'担保费率（%）',scfRate:'供应链服务费（%）',billRatio:'票据占比（%）',billRate:'贴现年利率（%）',billDays:'贴现账期（天）',badDebt:'坏账准备（%）',
   gatePrice:'到场活牛售价（元/kg）',dressRate:'屠宰率（%）',meatRate:'净肉率（%）',offalSetPrice:'整套下水（元/头）',hidePrice:'牛皮（元/张）',
+  bonePrice:'牛骨回收价（元/kg）',otherBy:'其他副产品（元/头）',
   s1price:'高端出货价（元/kg）',s2price:'中端出货价（元/kg）',s3price:'普通出货价（元/kg）'
 };
 const CONTRACT_HINT='拖入合同文件即刻识别；识别不准时再点「交给 DSH 深度识别」。';

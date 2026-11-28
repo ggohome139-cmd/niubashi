@@ -172,6 +172,20 @@ def parse_contract(text):
         if m and key:
             put(key,_per_kg(m.group(1),m.group(2)),m.group(0))
 
+    # 副产品不计价：合同写明"牛皮/牛骨/牛头尾蹄鞭油板筋/整套内脏 不计价"→ 这些收入按 0 计
+    no_charge=None
+    for m in re.finditer(r'不(?:另|另行)?计价|无偿|归甲方所有',t):
+        a=max(t.rfind('。',0,m.start()),t.rfind('；',0,m.start()))+1
+        cands=[x for x in (t.find('。',m.start()),t.find('；',m.start())) if x>=0]
+        b=min(cands) if cands else -1
+        seg=t[a:(len(t) if b<0 else b)]
+        if re.search(r'牛皮|牛骨|牛头|牛尾|牛蹄|牛鞭|牛油|板筋|内脏|下水',seg):
+            no_charge=seg.strip()[:120]
+            break
+    if no_charge:
+        for k in ('hidePrice','bonePrice','offalSetPrice'):
+            put(k,0,no_charge)
+
     # 运费承担方：不直接填 0 —— 谁承担取决于你在合同里是哪一方（由网页按身份决定）
     freight_borne_by=None
     m=re.search(r'(?:运费|运输费|运输过程中[^。；]{0,20}费用)[^。；]{0,60}?由\s*(乙方|供方|卖方|甲方|购方|买方)\s*承担',t)
@@ -221,15 +235,17 @@ def parse_contract(text):
         risks.append('存在注水/药残等隐蔽质量条款，需关注验收与索赔责任')
     m=re.search(r'补贴[^0-9。；]{0,6}?'+NUM+r'\s*元\s*/\s*头',t)
     subsidy=_f(m.group(1)) if m else None
-    if subsidy: risks.append('合同另计补贴 %g 元/头，牛巴士暂按“其他副产品收入”计，确认后请手动填入' % subsidy)
+    if subsidy: risks.append('合同另计补贴 %g 元/头，已按“其他副产品收入”计入' % subsidy)
+
+    if subsidy: put('otherBy',subsidy,'补贴 %g 元/头' % subsidy)
 
     notes=[]
     if fields:
         notes.append('本机规则已识别 %d 个字段，请逐行核对后确认。' % len(fields))
     else:
         notes.append('本机规则没有识别到明确数值。')
-    if subsidy and 'otherBy' not in fields:
-        notes.append('补贴 %g 元/头 未自动填入（需在“其他副产品”处手动填）。' % subsidy)
+    if no_charge:
+        notes.append('合同约定牛皮/牛骨/下水等不计价，已按 0 计入；若你另行销售这部分，请手动填回。')
     if 's1price' in fields:
         notes.append('部位单价已按“净肉→高端 / 排骨→中端 / 碎腩→普通”映射，若与你的分档习惯不同请手动调整。')
     notes.append('未列出的字段保持原值，不会修改。')
