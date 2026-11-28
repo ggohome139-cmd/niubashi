@@ -1,4 +1,4 @@
-/* 牛巴士合同识别：本地桥接 + 用户确认回填。 */
+/* 牛巴士合同识别：拖文件 → 本机解析 → 核对 → 回填。文件不出本机。 */
 const CONTRACT_BRIDGE='http://127.0.0.1:8765';
 const CONTRACT_FIELDS={
   heads:'采购数量（头）',liveWt:'头均出栏活重（kg）',livePrice:'活牛收购价（元/kg）',agentFee:'中介费（元/头）',
@@ -7,10 +7,13 @@ const CONTRACT_FIELDS={
   coldFreight:'冷链运费（元/kg肉）',stallFee:'进场摊位费（元/头）',commission:'代销佣金（%）',dUnload:'分销装卸（元/头）',whFee:'暂存仓储（元/头）',
   platform:'平台扣点（%）',delivery:'终端配送（元/头）',saleLoss:'损耗滞销（%）',bonus:'销售提成（%）',mkt:'营销费（%）',tax:'综合税费（%）',
   finRatio:'融资比例（%）',finDays:'资金占用（天）',finRate:'融资年利率（%）',guarRate:'担保费率（%）',scfRate:'供应链服务费（%）',billRatio:'票据占比（%）',billRate:'贴现年利率（%）',billDays:'贴现账期（天）',badDebt:'坏账准备（%）',
-  gatePrice:'到场活牛售价（元/kg）',dressRate:'屠宰率（%）',meatRate:'净肉率（%）',offalSetPrice:'整套下水（元/头）',hidePrice:'牛皮（元/张）'
+  gatePrice:'到场活牛售价（元/kg）',dressRate:'屠宰率（%）',meatRate:'净肉率（%）',offalSetPrice:'整套下水（元/头）',hidePrice:'牛皮（元/张）',
+  s1price:'高端出货价（元/kg）',s2price:'中端出货价（元/kg）',s3price:'普通出货价（元/kg）'
 };
+const CONTRACT_HINT='拖入合同文件即刻识别；识别不准时再点「交给 DSH 深度识别」。';
 let contractRequestId='',contractPending=null,contractPoll=null;
 
+/* ---------------------------------------------------------------- 窗口 */
 function openContract(){
   document.getElementById('contractModal').classList.add('open');
   try{contractRequestId=localStorage.getItem('niubashi_contract_request')||'';}catch(e){}
@@ -20,29 +23,114 @@ function closeContract(){document.getElementById('contractModal').classList.remo
 function resetContract(){
   contractPending=null; contractRequestId='';
   try{localStorage.removeItem('niubashi_contract_request');}catch(e){}
-  if(contractPoll) clearInterval(contractPoll);
+  if(contractPoll){clearInterval(contractPoll);contractPoll=null;}
   document.getElementById('contractInputView').style.display='';
-  document.getElementById('contractJsonView').style.display='none';
   document.getElementById('contractReview').style.display='none';
-  document.getElementById('contractStatus').textContent='提交后，在 DSH 对话中发送“分析牛巴士合同”。分析完成后，本窗口会显示识别结果供你确认。';
+  document.getElementById('contractFileInfo').textContent='';
+  setContractStatus(CONTRACT_HINT);
 }
-function contractText(){return document.getElementById('contractText').value.trim();}
+function setContractStatus(msg){document.getElementById('contractStatus').textContent=msg;}
+function togglePaste(){
+  const w=document.getElementById('contractPasteWrap');
+  w.style.display=w.style.display==='none'?'':'none';
+  if(w.style.display==='') document.getElementById('contractText').focus();
+}
+
+/* ---------------------------------------------------------------- 读文件 */
+function pickContractFile(){document.getElementById('contractFile').click();}
+function onContractFilePick(input){
+  const f=input.files&&input.files[0]; input.value='';
+  if(f) handleContractFile(f);
+}
+function initContractDrop(){
+  const dz=document.getElementById('contractDrop'); if(!dz||dz.dataset.ready) return;
+  dz.dataset.ready='1';
+  ['dragenter','dragover'].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();e.stopPropagation();dz.classList.add('drag');}));
+  ['dragleave','drop'].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();e.stopPropagation();dz.classList.remove('drag');}));
+  dz.addEventListener('drop',e=>{
+    const f=e.dataTransfer&&e.dataTransfer.files&&e.dataTransfer.files[0];
+    if(f) handleContractFile(f);
+  });
+}
+function fileToB64(file){
+  return new Promise((resolve,reject)=>{
+    const fr=new FileReader();
+    fr.onload=()=>{const s=String(fr.result||'');resolve(s.slice(s.indexOf(',')+1));};
+    fr.onerror=()=>reject(new Error('读取文件失败'));
+    fr.readAsDataURL(file);
+  });
+}
+function utf8ToB64(str){
+  const bytes=new TextEncoder().encode(str); let out='';
+  for(let i=0;i<bytes.length;i+=0x8000) out+=String.fromCharCode.apply(null,bytes.subarray(i,i+0x8000));
+  return btoa(out);
+}
+
+async function handleContractFile(file){
+  if(file.size>20*1024*1024){setContractStatus('文件超过 20MB，请先另存或压缩后再试。');return;}
+  setContractStatus('正在本机解析《'+file.name+'》…');
+  const btn=document.getElementById('contractAuto'); btn.disabled=true;
+  try{
+    const b64=await fileToB64(file);
+    const data=await postExtract(file.name,b64);
+    document.getElementById('contractText').value=data.text||'';
+    document.getElementById('contractFileInfo').textContent='已读取《'+file.name+'》 · '+(data.chars||0)+' 字 · '+String(data.kind||'').toUpperCase();
+    const n=data.fields?Object.keys(data.fields).length:0;
+    if(n) showContractReview(data);
+    else{
+      document.getElementById('contractPasteWrap').style.display='';
+      setContractStatus('文件已读取（'+(data.chars||0)+' 字），但本机规则没有识别到明确数值。可核对下方原文，或点「交给 DSH 深度识别」。');
+    }
+  }catch(e){
+    setContractStatus('解析失败：'+(e.message||e)+'。请先双击桌面「牛巴士.command」启动本机服务，再重试。');
+  }finally{btn.disabled=false;}
+}
+
+async function postExtract(filename,b64){
+  let res;
+  try{
+    res=await fetch(CONTRACT_BRIDGE+'/extract',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({filename,data:b64})});
+  }catch(e){
+    throw new Error('没连上本机服务');
+  }
+  let data={}; try{data=await res.json();}catch(e){}
+  if(!res.ok||data.error) throw new Error(data.error||('HTTP '+res.status));
+  return data;
+}
+
+/* 粘贴文本走同一条解析路径 */
+async function autoFillFromText(){
+  const text=document.getElementById('contractText').value.trim();
+  if(text.length<10){alert('请先拖入合同文件，或点「粘贴文本」把合同正文粘进来。');return;}
+  setContractStatus('正在本机识别…');
+  const btn=document.getElementById('contractAuto'); btn.disabled=true;
+  try{
+    const data=await postExtract('pasted.txt',utf8ToB64(text));
+    const n=data.fields?Object.keys(data.fields).length:0;
+    if(n) showContractReview(data);
+    else setContractStatus('没有识别到明确数值。可以点「交给 DSH 深度识别」。');
+  }catch(e){
+    setContractStatus('识别失败：'+(e.message||e)+'。请确认本机服务已启动。');
+  }finally{btn.disabled=false;}
+}
+
+/* ---------------------------------------------------------------- DSH 兜底 */
+function contractText(){return (document.getElementById('contractText')||{}).value.trim();}
 async function submitContract(){
   const text=contractText();
-  if(text.length<10){alert('请先粘贴合同正文（至少 10 个字符）。');return;}
-  const btn=document.getElementById('contractSubmit'); btn.disabled=true;
-  const status=document.getElementById('contractStatus');
-  status.textContent='正在连接本机 DSH 合同桥…';
+  if(text.length<10){alert('请先拖入合同文件，或点「粘贴文本」把合同正文粘进来。');return;}
+  const btn=document.getElementById('contractSubmit'); if(btn) btn.disabled=true;
+  setContractStatus('正在连接本机 DSH 合同桥…');
   try{
     const res=await fetch(CONTRACT_BRIDGE+'/request',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text})});
     if(!res.ok) throw new Error('HTTP '+res.status);
     const data=await res.json(); contractRequestId=data.requestId;
     localStorage.setItem('niubashi_contract_request',contractRequestId);
-    status.textContent='合同已安全暂存在本机。现在请在 DSH 对话中发送：分析牛巴士合同。此窗口正在等待识别结果，请勿关闭。';
+    setContractStatus('合同已暂存在本机。现在请在 DSH 对话中发送：识别牛巴士合同。此窗口会自动接收结果，请勿关闭。');
     pollContract();
   }catch(e){
-    status.textContent='未连接 DSH 合同桥。请先双击桌面“牛巴士.command”启动，再重试；也可点击“复制识别指令（备用）”，分析后用“粘贴识别 JSON”导入。';
-  }finally{btn.disabled=false;}
+    setContractStatus('未连接本机服务。请先双击桌面「牛巴士.command」启动，再重试。');
+  }finally{if(btn) btn.disabled=false;}
 }
 function pollContract(){
   if(!contractRequestId) return;
@@ -57,25 +145,8 @@ function pollContract(){
   };
   check(); contractPoll=setInterval(check,1500);
 }
-function contractPrompt(){
-  return '请识别以下牛巴士合同。只提取合同明确写明的数值，不得猜测；百分数按数值填写，例如 3% 填 3。无法识别就省略。返回纯 JSON，不要 Markdown：\n'+
-    '{"fields":{"heads":0,"liveWt":0,"livePrice":0,"freight":0,"shrink":0,"slaughterFee":0,"coldFreight":0,"finDays":0,"finRate":0,"gatePrice":0},"evidence":{"字段名":"合同原文依据"},"summary":"简短说明","risks":["风险条款"]}\n'+
-    '可用字段：'+Object.keys(CONTRACT_FIELDS).join(', ')+'。\n\n合同正文：\n'+contractText();
-}
-function copyContractPrompt(){
-  if(contractText().length<10){alert('请先粘贴合同正文。');return;}
-  const text=contractPrompt();
-  if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(()=>alert('识别指令已复制，可发给 DSH。'),()=>prompt('手动复制：',text));
-  else prompt('手动复制：',text);
-}
-function showJsonImport(){
-  document.getElementById('contractInputView').style.display='none';
-  document.getElementById('contractJsonView').style.display='';
-}
-function previewContractJson(){
-  try{showContractReview(JSON.parse(document.getElementById('contractJson').value));}
-  catch(e){alert('JSON 格式不正确，请检查后再试。');}
-}
+
+/* ---------------------------------------------------------------- 核对与回填 */
 function normalizeContract(raw){
   if(!raw||typeof raw!=='object'||!raw.fields||typeof raw.fields!=='object') throw new Error('缺少 fields');
   const fields={},evidence=raw.evidence&&typeof raw.evidence==='object'?raw.evidence:{};
@@ -90,7 +161,6 @@ function showContractReview(raw){
   let data; try{data=normalizeContract(raw);}catch(e){alert('识别结果不完整：'+e.message);return;}
   contractPending=data;
   document.getElementById('contractInputView').style.display='none';
-  document.getElementById('contractJsonView').style.display='none';
   document.getElementById('contractReview').style.display='';
   const body=document.getElementById('contractReviewBody'); body.innerHTML='';
   const keys=Object.keys(data.fields);
@@ -121,3 +191,5 @@ function applyContract(){
   alert('合同数据已填入，利润与经营结论已重新计算。');
 }
 document.addEventListener('keydown',e=>{if(e.key==='Escape') closeContract();});
+document.addEventListener('DOMContentLoaded',initContractDrop);
+if(document.readyState!=='loading') initContractDrop();

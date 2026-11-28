@@ -1,6 +1,13 @@
 #!/usr/bin/env python3
-"""牛巴士本地合同桥：同一进程提供网页 HTTP 与 DSH MCP stdio。仅使用 Python 标准库。"""
-import json, sys, threading, uuid
+"""牛巴士本地合同桥：同一进程提供网页 HTTP 与 DSH MCP stdio。仅使用 Python 标准库。
+
+网页端能力：
+  POST /extract  上传合同文件（doc/docx/pdf/rtf/txt），本机抽文本 + 规则识别，返回待确认字段
+  POST /request  仅提交文本，交由 DSH 深度识别
+  GET  /result   轮询 DSH 识别结果
+文件只在本机解析，不联网、不上传。
+"""
+import base64, json, re, subprocess, sys, tempfile, threading, time, uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse, parse_qs
@@ -8,15 +15,199 @@ from urllib.parse import urlparse, parse_qs
 ROOT=Path(__file__).resolve().parent
 STORE=ROOT/'.niubashi-contract.json'
 LOCK=threading.Lock()
+MAX_BYTES=20*1024*1024
 
-def read_store():
-    try: return json.loads(STORE.read_text('utf-8'))
-    except Exception: return {'requests':{}}
+# ---------------------------------------------------------------- 文档抽文本
 
-def write_store(data):
-    STORE.write_text(json.dumps(data,ensure_ascii=False),encoding='utf-8')
-    try: STORE.chmod(0o600)
-    except Exception: pass
+def _run(cmd):
+    try:
+        r=subprocess.run(cmd,capture_output=True,timeout=60)
+        return r.stdout if r.returncode==0 else b''
+    except Exception:
+        return b''
+
+def _pdf_text(path):
+    js=('ObjC.import("Quartz");var u=$.NSURL.fileURLWithPath(%s);'
+        'var d=$.PDFDocument.alloc.initWithURL(u);d?d.string.js:"__EMPTY__"')%json.dumps(str(path))
+    out=_run(['osascript','-l','JavaScript','-e',js]).decode('utf-8','replace').strip()
+    return '' if out=='__EMPTY__' else out
+
+def _docx_text(path):
+    import zipfile
+    try:
+        with zipfile.ZipFile(path) as z:
+            xml=z.read('word/document.xml').decode('utf-8','replace')
+    except Exception:
+        return ''
+    xml=re.sub(r'</w:p>','\n',xml)
+    xml=re.sub(r'<w:tab[^>]*/>','\t',xml)
+    xml=re.sub(r'<w:br[^>]*/>','\n',xml)
+    return re.sub(r'<[^>]+>','',xml)
+
+def extract_text(name, blob):
+    """把上传的合同文件转成纯文本。返回 (text, kind)。"""
+    ext=Path(name or 'upload.txt').suffix.lower()
+    tmpdir=Path(tempfile.mkdtemp(prefix='nb-contract-'))
+    tmp=tmpdir/('upload'+(ext or '.txt'))
+    tmp.write_bytes(blob)
+    try:
+        if ext in ('.txt','.md','.csv',''):
+            for enc in ('utf-8-sig','utf-8','gb18030','utf-16'):
+                try: return tmp.read_text(enc), 'text'
+                except Exception: pass
+            return blob.decode('utf-8','replace'), 'text'
+        if ext=='.pdf':
+            return _pdf_text(tmp), 'pdf'
+        if ext in ('.docx','.doc','.rtf','.rtf','.html','.htm','.odt','.wps'):
+            txt=_run(['textutil','-convert','txt','-stdout',str(tmp)]).decode('utf-8','replace')
+            if txt.strip(): return txt, ext.lstrip('.')
+            if ext=='.docx':
+                txt=_docx_text(tmp)
+                if txt.strip(): return txt, 'docx'
+            return '', ext.lstrip('.')
+        # 未知后缀：先按 docx 试，再按纯文本试
+        txt=_docx_text(tmp)
+        if txt.strip(): return txt, 'docx'
+        return blob.decode('utf-8','replace'), 'text'
+    finally:
+        try:
+            for p in tmpdir.iterdir(): p.unlink()
+            tmpdir.rmdir()
+        except Exception: pass
+
+# ---------------------------------------------------------------- 规则识别
+
+NUM=r'(\d+(?:\.\d+)?)'
+PART_MAP={'净肉':'s1price','排骨':'s2price','碎腩':'s3price','尾碎':None}
+
+def _f(v):
+    try:
+        n=float(str(v).replace(',',''))
+        return n if n>=0 else None
+    except Exception:
+        return None
+
+def _to_kg(v, unit):
+    """重量换算：1 斤 = 0.5 公斤。"""
+    n=_f(v)
+    if n is None: return None
+    return round(n/2,2) if unit in ('斤',) else round(n,2)
+
+def _per_kg(v, unit):
+    """单价换算：43 元/斤 = 86 元/公斤（乘 2，不是除 2）。"""
+    n=_f(v)
+    if n is None: return None
+    return round(n*2,2) if unit in ('斤',) else round(n,2)
+
+CUT_WORDS=('净肉','排骨','碎腩','尾碎','分割','胴体')
+
+def parse_contract(text):
+    """保守规则识别：只在关键词紧邻数值时取数，取不到就不填。"""
+    fields,evidence={},{}
+    # PDF/Word 常把一句话断成多行，先压成单行再匹配，避免跨行失配
+    t=re.sub(r'\s+',' ',text or '')
+
+    def put(key,val,quote):
+        if val is None: return
+        if key in fields: return
+        fields[key]=val; evidence[key]=quote.strip()[:120]
+
+    # 头均活重（合同多写“不得低于 X 斤”）
+    m=re.search(r'(?:单头|头均|每头|平均)[^0-9。；]{0,14}?活牛?[^0-9。；]{0,8}?(?:均)?重[^0-9。；]{0,10}?'+NUM+r'\s*(斤|公斤|kg|千克)',t)
+    if not m:
+        m=re.search(r'均重[^0-9。；]{0,10}?'+NUM+r'\s*(斤|公斤|kg|千克)',t)
+    if m: put('liveWt',_to_kg(m.group(1),m.group(2)),m.group(0))
+
+    # 采购头数
+    m=re.search(r'(?:采购|收购|供应)[^0-9。；]{0,10}?(\d{1,5})\s*头',t)
+    if m: put('heads',_f(m.group(1)),m.group(0))
+
+    # 活牛单价（必须是活牛口径；"活牛…按净肉 43 元/斤"属于分割价，要排除）
+    m=re.search(r'活牛(?:收购)?[^0-9。；]{0,12}?'+NUM+r'\s*元\s*/\s*(斤|公斤|kg|千克)',t)
+    if m and not any(w in m.group(0) for w in CUT_WORDS):
+        put('livePrice',_per_kg(m.group(1),m.group(2)),m.group(0))
+    if 'livePrice' not in fields:
+        # 兜底："采购肉牛 20 头…单价 26.5 元/公斤"，要求前文出现过活牛/肉牛且不是分割价
+        m=re.search(r'(?:单价|价格|单价为)[^0-9。；]{0,6}?'+NUM+r'\s*元\s*/\s*(斤|公斤|kg|千克)',t)
+        if m:
+            head=t[max(0,m.start()-40):m.start()]
+            if re.search(r'活牛|肉牛|毛牛|牛只',head) and not any(w in head for w in CUT_WORDS):
+                put('livePrice',_per_kg(m.group(1),m.group(2)),m.group(0))
+
+    # 到场活牛售价
+    m=re.search(r'(?:到场|活牛)售价[^0-9。；]{0,10}?'+NUM+r'\s*元\s*/\s*(斤|公斤|kg|千克)',t)
+    if m and not any(w in m.group(0) for w in CUT_WORDS):
+        put('gatePrice',_per_kg(m.group(1),m.group(2)),m.group(0))
+
+    # 分割部位单价：净肉→高端、排骨→中端、碎腩→普通（元/斤 × 2 = 元/公斤）
+    for part,key in PART_MAP.items():
+        m=re.search(part+r'\s*[^0-9。；]{0,8}?'+NUM+r'\s*元\s*/\s*(斤|公斤|kg|千克)',t)
+        if m and key:
+            put(key,_per_kg(m.group(1),m.group(2)),m.group(0))
+
+    # 运费承担方
+    m=re.search(r'(?:运费|运输费)[^。；]{0,60}?由\s*(乙方|供方|卖方|甲方|购方|买方)\s*承担',t)
+    if m:
+        if m.group(1) in ('乙方','供方','卖方'):
+            put('freight',0,m.group(0))
+    else:
+        m=re.search(r'运费[^。；]{0,20}?(?:包含在|已含|不再另计)',t)
+        if m: put('freight',0,m.group(0))
+
+    # 屠宰率 / 净肉率 / 分割损耗
+    m=re.search(r'屠宰率[^0-9。；]{0,8}?'+NUM+r'\s*%',t)
+    if m: put('dressRate',_f(m.group(1)),m.group(0))
+    m=re.search(r'净肉率[^0-9。；]{0,8}?'+NUM+r'\s*%',t)
+    if m: put('meatRate',_f(m.group(1)),m.group(0))
+    m=re.search(r'(?:分割|排酸)?损耗率?[^0-9。；]{0,8}?'+NUM+r'\s*%',t)
+    if m: put('cutLoss',_f(m.group(1)),m.group(0))
+
+    # 固定费用
+    for key,pat in (('slaughterFee',r'(?:代宰费|屠宰费|屠宰加工费)'),
+                    ('chillFee',r'排酸费'),('cutPack',r'分割包装费'),
+                    ('unloadFee',r'(?:卸车费|过磅费)'),('agentFee',r'中介费')):
+        m=re.search(pat+r'[^0-9。；]{0,10}?'+NUM+r'\s*元',t)
+        if m: put(key,_f(m.group(1)),m.group(0))
+
+    # 冷链
+    m=re.search(r'冷链[^0-9。；]{0,12}?'+NUM+r'\s*元\s*/\s*(斤|公斤|kg|千克)',t)
+    if m: put('coldFreight',_per_kg(m.group(1),m.group(2)),m.group(0))
+
+    # 账期天数
+    m=re.search(r'(\d{1,3})\s*(?:个)?(?:自然日|天|日)内[^。；]{0,10}(?:付|结算|回款)',t)
+    if not m:
+        m=re.search(r'账期[^0-9。；]{0,6}?(\d{1,3})\s*(?:个)?(?:自然日|天|日)',t)
+    if not m:
+        m=re.search(r'(\d{1,3})\s*(?:个)?(?:自然日|天)\s*(?:账期|结算期|付款期)',t)
+    if m: put('finDays',_f(m.group(1)),m.group(0))
+
+    # ---------------------------------------------------------- 提示与风险
+    risks=[]
+    for m in re.finditer(r'[^。；]{0,30}?(?:逾期|违约)[^。；]{0,40}?'+NUM+r'\s*%[^。；]{0,30}',t):
+        risks.append(re.sub(r'\s+',' ',m.group(0)).strip()[:90])
+    m=re.search(r'([^。；]{0,20}(?:牛皮|牛骨|牛头|牛尾|牛蹄|牛鞭|牛油|板筋)[^。；]{0,40}不计价)',t)
+    if m: risks.append(re.sub(r'\s+',' ',m.group(1)).strip()[:90])
+    if re.search(r'注水|药物残留|药残',t):
+        risks.append('存在注水/药残等隐蔽质量条款，需关注验收与索赔责任')
+    m=re.search(r'补贴[^0-9。；]{0,6}?'+NUM+r'\s*元\s*/\s*头',t)
+    subsidy=_f(m.group(1)) if m else None
+    if subsidy: risks.append('合同另计补贴 %g 元/头，牛巴士暂按“其他副产品收入”计，确认后请手动填入' % subsidy)
+
+    notes=[]
+    if fields:
+        notes.append('本机规则已识别 %d 个字段，请逐行核对后确认。' % len(fields))
+    else:
+        notes.append('本机规则没有识别到明确数值。')
+    if subsidy and 'otherBy' not in fields:
+        notes.append('补贴 %g 元/头 未自动填入（需在“其他副产品”处手动填）。' % subsidy)
+    if 's1price' in fields:
+        notes.append('部位单价已按“净肉→高端 / 排骨→中端 / 碎腩→普通”映射，若与你的分档习惯不同请手动调整。')
+    notes.append('未列出的字段保持原值，不会修改。')
+
+    return {'fields':fields,'evidence':evidence,'summary':' '.join(notes),
+            'risks':risks[:6],'text':text}
+
+# ---------------------------------------------------------------- MCP
 
 def tool_reply(req_id,obj,is_error=False):
     return {'jsonrpc':'2.0','id':req_id,'result':{'content':[{'type':'text','text':json.dumps(obj,ensure_ascii=False)}],'isError':is_error}}
@@ -28,6 +219,15 @@ TOOLS=[
    'evidence':{'type':'object','additionalProperties':{'type':'string'}},'summary':{'type':'string'},'risks':{'type':'array','items':{'type':'string'}}
  },'additionalProperties':False}}
 ]
+
+def read_store():
+    try: return json.loads(STORE.read_text('utf-8'))
+    except Exception: return {'requests':{}}
+
+def write_store(data):
+    STORE.write_text(json.dumps(data,ensure_ascii=False),encoding='utf-8')
+    try: STORE.chmod(0o600)
+    except Exception: pass
 
 def handle_tool(name,args):
     if name=='get_contract':
@@ -49,7 +249,7 @@ def mcp_loop():
         try:
             req=json.loads(line); method=req.get('method'); req_id=req.get('id')
             if req_id is None: continue
-            if method=='initialize': result={'protocolVersion':'2024-11-05','capabilities':{'tools':{}},'serverInfo':{'name':'niubashi-contract','version':'1.0.0'}}
+            if method=='initialize': result={'protocolVersion':'2024-11-05','capabilities':{'tools':{}},'serverInfo':{'name':'niubashi-contract','version':'1.1.0'}}
             elif method=='tools/list': result={'tools':TOOLS}
             elif method=='tools/call':
                 p=req.get('params',{}); response=tool_reply(req_id,handle_tool(p.get('name'),p.get('arguments') or {})); print(json.dumps(response,ensure_ascii=False),flush=True); continue
@@ -63,6 +263,8 @@ def mcp_loop():
                 try: print(json.dumps(tool_reply(req_id,{'error':str(e)},True),ensure_ascii=False),flush=True)
                 except Exception: pass
 
+# ---------------------------------------------------------------- HTTP
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self,*args): pass
     def cors(self):
@@ -72,24 +274,44 @@ class Handler(BaseHTTPRequestHandler):
     def do_OPTIONS(self): self.send_response(204); self.cors(); self.end_headers()
     def do_GET(self):
         path=urlparse(self.path).path
-        if path=='/status': return self.send({'ok':True})
+        if path=='/status': return self.send({'ok':True,'version':'1.1.0','extract':True})
         if path=='/result':
             rid=parse_qs(urlparse(self.path).query).get('requestId',[''])[0]
             with LOCK: r=read_store()['requests'].get(rid)
             return self.send({'result':r.get('result') if r else None})
         self.send({'error':'not found'},404)
+    def _body(self):
+        length=int(self.headers.get('Content-Length','0'))
+        if length<=0: raise ValueError('空请求')
+        if length>MAX_BYTES: raise MemoryError('文件过大')
+        return self.rfile.read(length)
     def do_POST(self):
-        if urlparse(self.path).path!='/request': return self.send({'error':'not found'},404)
+        path=urlparse(self.path).path
         try:
-            length=int(self.headers.get('Content-Length','0'))
-            if length>2_000_000: return self.send({'error':'合同过大'},413)
-            text=json.loads(self.rfile.read(length))['text'].strip()
-            if not text: return self.send({'error':'合同为空'},400)
-            rid=str(uuid.uuid4())
-            with LOCK:
-                data=read_store(); data['requests'][rid]={'id':rid,'text':text,'created':__import__('time').time(),'result':None}; write_store(data)
-            self.send({'requestId':rid})
-        except Exception as e: self.send({'error':str(e)},400)
+            if path=='/extract':
+                payload=json.loads(self._body())
+                name=str(payload.get('filename') or 'upload.txt')
+                blob=base64.b64decode(payload.get('data') or '')
+                if not blob: return self.send({'error':'文件为空'},400)
+                text,kind=extract_text(name,blob)
+                text=(text or '').replace('\r\n','\n').strip()
+                if len(text)<10: return self.send({'error':'没能从这个文件里读出文字（可能是扫描件图片）。请改用 Word 或直接粘贴文本。','kind':kind},200)
+                out=parse_contract(text)
+                out.update({'ok':True,'filename':name,'kind':kind,'chars':len(text),'text':text[:200000]})
+                return self.send(out)
+            if path=='/request':
+                payload=json.loads(self._body())
+                text=(payload.get('text') or '').strip()
+                if not text: return self.send({'error':'合同为空'},400)
+                rid=str(uuid.uuid4())
+                with LOCK:
+                    data=read_store(); data['requests'][rid]={'id':rid,'text':text,'created':time.time(),'result':None}; write_store(data)
+                return self.send({'requestId':rid})
+            return self.send({'error':'not found'},404)
+        except MemoryError:
+            self.send({'error':'文件超过 20MB，请先另存或压缩。'},413)
+        except Exception as e:
+            self.send({'error':str(e)},400)
 
 if __name__=='__main__':
     try:

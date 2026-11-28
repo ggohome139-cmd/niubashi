@@ -141,6 +141,14 @@
   .insight-main{font-size:15px;font-weight:700;margin:8px 0;color:var(--green-d)}
   .insight-list{margin:6px 0 0;padding-left:20px;color:#46564d;line-height:1.8}
   .contract-fab{background:var(--amber);color:#fff;border:0;border-radius:6px;padding:6px 12px;margin-left:6px;cursor:pointer;font-size:13px}
+  .notice{margin:0 0 14px;padding:10px 14px;background:#fff8e8;border:1px solid #f0d9a8;border-radius:9px;font-size:12.5px;line-height:1.7;color:#6b5326}
+  .notice b{color:#8a5a00}
+  .dropzone{border:2px dashed #c3d2c8;border-radius:12px;padding:24px 16px;text-align:center;background:#f7faf8;cursor:pointer;transition:.15s;margin-top:4px}
+  .dropzone:hover,.dropzone.drag{border-color:var(--green);background:#eef6f1}
+  .dz-icon{font-size:28px;line-height:1}
+  .dz-main{margin-top:6px;font-weight:600;color:var(--green-d);font-size:14px}
+  .dz-sub{margin-top:4px;font-size:11.5px;color:var(--muted)}
+  .dz-file{margin-top:8px;font-size:12px;color:var(--green-d);font-weight:600;word-break:break-all}
   .modal{display:none;position:fixed;inset:0;z-index:100;background:#17251dcc;align-items:center;justify-content:center;padding:18px}
   .modal.open{display:flex}
   .modal-box{background:#fff;width:min(760px,100%);max-height:92vh;overflow:auto;border-radius:14px;padding:20px;box-shadow:0 18px 70px #0005}
@@ -177,6 +185,8 @@
 </header>
 
 <div class="wrap">
+
+  <div class="notice">📄 <b>合同识别</b>：点右上角「📄 合同识别」，把 <b>Word / PDF 合同直接拖进去</b>——本机读取文字、自动填入活重·单价·运费·账期等字段，不用手抄。文件只在本机解析，不上传、不联网；填入前会先列出对照表让你核对。</div>
 
   <div class="kpis">
     <div class="kpi"><div class="lab">单头总成本</div><div class="val" id="kCost">–</div><div class="unit">元/头（批次 <span id="kBatchN">–</span> 头）</div></div>
@@ -464,19 +474,24 @@
       <h2 id="contractTitle">合同识别 → 确认后填入</h2>
       <button class="modal-close" onclick="closeContract()" aria-label="关闭">×</button>
     </div>
-    <p class="hint">粘贴合同正文即可。合同只保存在本机；DSH 负责识别，牛巴士负责计算。未明确的字段不会修改。</p>
+    <p class="hint">把合同文件拖进来即可：本机直接读 Word / PDF 里的文字并识别，文件不上传、不联网。识别结果先给你核对，确认后才改测算。</p>
     <div id="contractInputView">
-      <textarea id="contractText" placeholder="例如：甲方采购肉牛 20 头，平均活重约 500 公斤，单价 27 元/公斤；乙方负责运输并承担运费；货款结算周期 30 天……"></textarea>
-      <div class="modal-actions">
-        <button class="primary" id="contractSubmit" onclick="submitContract()">交由 DSH 分析</button>
-        <button class="secondary" onclick="copyContractPrompt()">复制识别指令（备用）</button>
-        <button class="secondary" onclick="showJsonImport()">粘贴识别 JSON</button>
+      <div class="dropzone" id="contractDrop" onclick="pickContractFile()">
+        <div class="dz-icon">📄</div>
+        <div class="dz-main">把合同拖到这里，或点击选择文件</div>
+        <div class="dz-sub">支持 .doc · .docx · .pdf · .rtf · .txt —— 本机解析，不联网</div>
+        <div class="dz-file" id="contractFileInfo"></div>
       </div>
-      <div class="contract-status" id="contractStatus">提交后，在 DSH 对话中发送“分析牛巴士合同”。分析完成后，本窗口会显示识别结果供你确认。</div>
-    </div>
-    <div id="contractJsonView" style="display:none">
-      <textarea id="contractJson" placeholder='粘贴 DSH 返回的 JSON，例如 {"fields":{"heads":20,"livePrice":27},"evidence":{"heads":"采购肉牛20头"}}'></textarea>
-      <div class="modal-actions"><button class="primary" onclick="previewContractJson()">检查识别结果</button></div>
+      <input type="file" id="contractFile" accept=".doc,.docx,.pdf,.rtf,.txt,.md,.wps" hidden onchange="onContractFilePick(this)">
+      <div class="modal-actions">
+        <button class="primary" id="contractAuto" onclick="autoFillFromText()">自动识别并填入</button>
+        <button class="secondary" onclick="togglePaste()">粘贴文本</button>
+        <button class="secondary" id="contractSubmit" onclick="submitContract()">交给 DSH 深度识别</button>
+      </div>
+      <div id="contractPasteWrap" style="display:none">
+        <textarea id="contractText" placeholder="也可以直接粘贴合同正文……"></textarea>
+      </div>
+      <div class="contract-status" id="contractStatus">拖入文件即刻识别；识别不准时再点「交给 DSH 深度识别」。</div>
     </div>
     <div id="contractReview" style="display:none">
       <div class="contract-status">请核对绿色行。只有合同明确提到的字段才会列出；点击确认前不会修改当前测算。</div>
