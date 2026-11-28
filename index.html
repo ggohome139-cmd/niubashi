@@ -184,7 +184,8 @@
   <div class="acts">
     <button class="contract-fab" onclick="openContract()">📄 合同识别</button>
     <button onclick="resetAll()">恢复默认</button>
-    <button onclick="exportTxt()">导出测算单</button>
+    <button onclick="exportExcel()">导出 Excel</button>
+    <button onclick="exportTxt()">导出文本</button>
     <button onclick="window.print()">打印</button>
   </div>
 </header>
@@ -1096,6 +1097,8 @@ setupModules();
 setupCards();
 render();
 </script>
+<script src="vendor/xlsx.bundle.js"></script>
+<script src="export-excel.js"></script>
 <script src="contract.js"></script>
 </body>
 </html>
