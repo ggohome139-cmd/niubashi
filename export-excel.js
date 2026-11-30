@@ -45,6 +45,26 @@ function exportExcel(){
     ['gatePrice','门到门到场活牛售价','元/kg']
   ].forEach(a=>param(a[0],a[1],a[2],raw(a[0])));
 
+  // 分体模式：把每个部位做成可编辑参数行，Excel 里改一项网页和表格都能对上。
+  const saleMode=CUT_TEMPLATES[V.saleMode]?V.saleMode:'blend';
+  const cutList=CUT_TEMPLATES[saleMode]||null;
+  const cutRef={};
+  if(cutList){
+    cutList.forEach(item=>{
+      const yk=cutYieldKey(item), pk=cutPriceKey(item);
+      param(yk,CUT_MODE_LABELS[saleMode]+' · '+item.name+' 出成率','% 宰前重',raw(yk));
+      param(pk,CUT_MODE_LABELS[saleMode]+' · '+item.name+' 单价','元/kg',raw(pk));
+      cutRef[item.key]={y:P[yk],p:P[pk],name:item.name};
+    });
+  }
+  const isCut=!!cutList;
+  const cutYieldSum=isCut?cutList.map(it=>cutRef[it.key].y).join('+'):'';
+  const cutRevSum=isCut?cutList.map(it=>'('+W_UNSAFE(it)+')').join('+'):'';
+  function W_UNSAFE(item){
+    // 单部位收入 = 宰前重 × 出成率 ÷100 ×(1−分割损耗) × 单价
+    return "'测算单'!$B$6*"+cutRef[item.key].y+"/100*(1-"+P.cutLoss+"/100)*"+cutRef[item.key].p;
+  }
+
   const ps=XLSX.utils.aoa_to_sheet([
     ['牛巴士 · 可编辑参数'],
     ['只改本页 B 列数值；测算单和敏感性分析会自动重算。环节开关：1=计费，0=不计费（原输入保留）。'],
@@ -69,19 +89,21 @@ function exportExcel(){
   function text(c,r,v){cell(c+r,v);}
   function formula(c,r,f,fmt){cell(c+r,0,f,fmt);}
   text('A',1,'牛巴士 · 全链条成本利润测算单');
-  text('A',2,'本页全部由公式计算。请回到「参数」页修改 B 列；金额单位默认为元/头。');
+  text('A',2,'本页全部由公式计算。请回到「参数」页修改 B 列；金额单位默认为元/头。计价方式：'+CUT_MODE_LABELS[V.saleMode||'blend']+'。');
   merges.push({s:{r:0,c:0},e:{r:0,c:6}});
   text('A',3,'重量与收入'); text('A',4,'项目'); text('B',4,'数值'); text('C',4,'口径');
   const weights={live:5,kill:6,carcass:7,gross:8,sale:9,bone:10,shares:11,avg:12,meatRev:13,offal:14,hide:15,boneRev:16,other:17,rev:18,cash:20};
   const W={}; Object.entries(weights).forEach(([k,r])=>W[k]="'测算单'!$B$"+r);
   const baseRows=[
     ['出栏活重',P.liveWt,'kg'],['宰前活重',W.live+'*(1-'+P.shrink+'/100)','kg'],
-    ['胴体重量',W.kill+'*'+P.dressRate+'/100','kg'],['可售分割品（分割前）',W.kill+'*'+P.meatRate+'/100','kg'],
+    ['胴体重量',W.kill+'*'+P.dressRate+'/100','kg'],
+    [isCut?'已列分体（分割前）':'可售分割品（分割前）',isCut?W.kill+'*('+cutYieldSum+')/100':W.kill+'*'+P.meatRate+'/100','kg'],
     ['可售分割品（扣损耗）',W.gross+'*(1-'+P.cutLoss+'/100)','kg'],
-    ['牛骨重量','MAX(0,'+W.carcass+'-'+W.gross+')','kg'],
-    ['三档占比合计',P.s1share+'+'+P.s2share+'+'+P.s3share,'%'],
-    ['综合出货肉价','IF('+W.shares+'>0,('+P.s1share+'*'+P.s1price+'+'+P.s2share+'*'+P.s2price+'+'+P.s3share+'*'+P.s3price+')/'+W.shares+',0)','元/kg'],
-    ['分割肉收入',W.sale+'*'+W.avg,'元/头']
+    ['未列余骨重量','MAX(0,'+W.carcass+'-'+W.gross+')','kg'],
+    [isCut?'分体合计出成率':'三档占比合计',isCut?'('+cutYieldSum+')':P.s1share+'+'+P.s2share+'+'+P.s3share,'%'],
+    [isCut?'分体加权均价':'综合出货肉价',isCut?'IF('+W.sale+'>0,'+W.meatRev+'/'+W.sale+',0)'
+      :'IF('+W.shares+'>0,('+P.s1share+'*'+P.s1price+'+'+P.s2share+'*'+P.s2price+'+'+P.s3share+'*'+P.s3price+')/'+W.shares+',0)','元/kg'],
+    [isCut?'分体计价收入':'分割肉收入',isCut?cutRevSum:W.sale+'*'+W.avg,'元/头']
   ];
   baseRows.forEach((a,i)=>{text('A',i+5,a[0]);formula('B',i+5,a[1]);text('C',i+5,a[2]);});
   const itemSum=['baiye','du','chang','zang','tou','she','xue'].map(k=>P['ob_'+k+'_w']+'*'+P['ob_'+k+'_p']).join('+');
@@ -146,14 +168,17 @@ function exportExcel(){
   XLSX.utils.book_append_sheet(wb,ws,'测算单');
 
   // 出成率 × 肉价：每格都是完整利润公式，随参数页联动。
-  const sens=[['单头净利润：出成率 × 肉价变化'],['行=可售分割品出成率；列=三档肉价同时涨跌。正数即盈利，单位：元/头。'],[]];
+  const sens=[['单头净利润：出成率 × 肉价变化'],
+    [isCut?'行=分体合计出成率；列=全部分项单价同时涨跌。正数即盈利，单位：元/头。':'行=可售分割品出成率；列=三档肉价同时涨跌。正数即盈利，单位：元/头。'],[]];
   const rates=[-5,-2.5,0,2.5,5], factors=[-0.10,-0.05,0,0.05,0.10];
-  sens.push(['出成率 \\ 肉价',...factors.map(x=>x)]);
+  const baseYield=isCut?cutList.reduce((s,it)=>s+(Number(raw(cutYieldKey(it)))||0),0):raw('meatRate');
+  sens.push([(isCut?'分体合计出成率':'出成率')+' \\ 肉价',...factors.map(x=>x)]);
   rates.forEach(d=>{
-    const line=[raw('meatRate')+d];
+    const line=[Math.round((baseYield+d)*100)/100];
     factors.forEach((_,j)=>{
       const rr=5+rates.indexOf(d), cc=String.fromCharCode(66+j);
       const rate='$A'+rr, factor=cc+'$4';
+      // 分体按比例缩放全部分项出成时，合计重量同样等于 宰前重×新合计出成率。
       const newGross='('+W.kill+'*'+rate+'/100)', newSale='('+newGross+'*(1-'+P.cutLoss+'/100))';
       const newMeatRev='('+newSale+'*'+W.avg+'*(1+'+factor+'))';
       const bySwitch="'参数'!$B$"+(4+Object.keys(MODULE_DEFS).length);
@@ -178,6 +203,29 @@ function exportExcel(){
   ['B4','C4','D4','E4','F4'].forEach(a=>{if(ss[a])ss[a].z='0%';});
   XLSX.utils.book_append_sheet(wb,ss,'敏感性分析');
 
+  // 分体明细：每项都是活公式，改参数页的出成率或单价，这里和测算单一起变。
+  let ds=null;
+  if(isCut){
+    const aoa=[[CUT_MODE_LABELS[saleMode]+' · 分项计价明细'],
+      ['出成率与单价均可在「参数」页修改。合计出成率请与当批分割结算单核对，模板初值不是国家统一标准。'],[],
+      ['部位','出成率 %宰前重','宰前重×出成率 kg','扣损耗可售 kg','单价 元/kg','收入 元/头']];
+    cutList.forEach((item,i)=>{
+      const r=5+i;
+      aoa.push([item.name,
+        {t:'n',f:cutRef[item.key].y},
+        {t:'n',f:"'测算单'!$B$6*B"+r+"/100"},
+        {t:'n',f:'C'+r+'*(1-'+P.cutLoss+'/100)'},
+        {t:'n',f:cutRef[item.key].p},
+        {t:'n',f:'D'+r+'*E'+r}]);
+    });
+    const last=4+cutList.length;
+    aoa.push(['合计',{t:'n',f:'SUM(B5:B'+last+')'},{t:'n',f:'SUM(C5:C'+last+')'},{t:'n',f:'SUM(D5:D'+last+')'},{t:'n',f:'IF(D'+(last+1)+'>0,F'+(last+1)+'/D'+(last+1)+',0)'},{t:'n',f:'SUM(F5:F'+last+')'}]);
+    ds=XLSX.utils.aoa_to_sheet(aoa);
+    ds['!cols']=[{wch:20},{wch:18},{wch:20},{wch:18},{wch:16},{wch:16}];
+    ds['!merges']=[{s:{r:0,c:0},e:{r:0,c:5}},{s:{r:1,c:0},e:{r:1,c:5}}];
+    XLSX.utils.book_append_sheet(wb,ds,'分体明细');
+  }
+
   // 清楚的视觉层级：黄色=可编辑参数，绿色=表头/结果，全部带边框方便打印。
   const border={top:{style:'thin',color:'D9E2DC'},bottom:{style:'thin',color:'D9E2DC'},left:{style:'thin',color:'D9E2DC'},right:{style:'thin',color:'D9E2DC'}};
   const baseStyle={font:{name:'Microsoft YaHei',sz:10,color:'23302A'},border,alignment:{vertical:'center'}};
@@ -200,7 +248,8 @@ function exportExcel(){
   eachCell(ps,()=>{});
   styleRange(ps,'A1:C1',Object.assign({},green,{font:{name:'Microsoft YaHei',sz:16,bold:true,color:'FFFFFF'}}));
   styleRange(ps,'A4:C4',green);styleRange(ps,'A'+paramHeadRow+':C'+paramHeadRow,green);
-  styleRange(ps,'B5:B9',yellow);styleRange(ps,'B11:B11',yellow);styleRange(ps,'B14:B'+(row-1),yellow);
+  styleRange(ps,'B5:B'+(4+nMods),yellow);styleRange(ps,'B'+(6+nMods)+':B'+(6+nMods),yellow);
+  styleRange(ps,'B'+(paramHeadRow+1)+':B'+(row-1),yellow);
   ps['!rows']=[{hpt:28},{hpt:32}];
   eachCell(ws,()=>{});
   styleRange(ws,'A1:G1',Object.assign({},green,{font:{name:'Microsoft YaHei',sz:16,bold:true,color:'FFFFFF'}}));
@@ -211,6 +260,16 @@ function exportExcel(){
   styleRange(ss,'A4:F4',green);styleRange(ss,'A5:A9',pale);styleRange(ss,'A11:B11',green);
   const center=XLSX.utils.encode_cell({r:6,c:3});ss[center].s=Object.assign({},ss[center].s,pale);
   ss['!merges']=[{s:{r:0,c:0},e:{r:0,c:5}},{s:{r:1,c:0},e:{r:1,c:5}}];
+  if(ds){
+    eachCell(ds,()=>{});
+    styleRange(ds,'A1:F1',Object.assign({},green,{font:{name:'Microsoft YaHei',sz:16,bold:true,color:'FFFFFF'}}));
+    styleRange(ds,'A4:F4',green);
+    const tot=5+cutList.length;
+    styleRange(ds,'A'+tot+':F'+tot,pale);
+    styleRange(ds,'B5:C'+(tot-1),yellow);
+    styleRange(ds,'E5:E'+(tot-1),yellow);
+    ds['!rows']=[{hpt:28},{hpt:30}];
+  }
 
   wb.Props={Title:'牛巴士成本利润测算单',Subject:'可编辑参数与公式',Author:'牛巴士',CreatedDate:new Date()};
   XLSX.writeFile(wb,'牛巴士测算单_'+new Date().toISOString().slice(0,10)+'.xlsx',{compression:true});

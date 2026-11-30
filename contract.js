@@ -245,6 +245,9 @@ function showContractReview(raw){
   if(data.risks.length) notes.push('条款提示：'+data.risks.join('；'));
   const enabled=new Set(); keys.forEach(key=>{ if(f[key]>0) Object.entries(MODULE_DEFS).forEach(([module,def])=>{if(def.fields.includes(key)&&V.modules[module]===false) enabled.add(MODULE_DEFS[module].label);}); });
   if(enabled.size) notes.push('确认后将重新启用：'+[...enabled].join('、')+'。');
+  if((V.saleMode||'blend')!=='blend'&&keys.some(k=>PRICE_KEYS.includes(k))){
+    notes.push('注意：当前是「'+CUT_MODE_LABELS[V.saleMode]+'」计价，三档出货价不参与计算。合同里的部位单价请到「出肉率与产品结构」卡逐项填到对应部位，不要指望它自动换算。');
+  }
   notes.push('未列出的字段保持原值；利润由牛巴士公式重新计算。');
   document.getElementById('contractSummary').textContent=notes.join('\n');
 }
@@ -261,7 +264,9 @@ function applyContract(){
   });
   enabled.forEach(module=>setModule(module,true));
   save(); render(); closeContract();
-  alert('合同数据已填入，利润与经营结论已重新计算。');
+  const cutNote=(V.saleMode||'blend')!=='blend'&&Object.keys(f).some(k=>PRICE_KEYS.includes(k))
+    ? '\n（三档出货价已填，但当前是'+CUT_MODE_LABELS[V.saleMode]+'计价，这部分不影响利润。）' : '';
+  alert('合同数据已填入，利润与经营结论已重新计算。'+cutNote);
 }
 document.addEventListener('keydown',e=>{if(e.key==='Escape') closeContract();});
 document.addEventListener('DOMContentLoaded',()=>{initContractDrop();paintParty();});

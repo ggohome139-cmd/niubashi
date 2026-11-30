@@ -61,6 +61,18 @@
   .toggle{display:inline-flex;border:1px solid #cfd8d2;border-radius:6px;overflow:hidden;margin-bottom:10px}
   .toggle button{border:0;background:#fff;padding:5px 12px;font-size:12.5px;cursor:pointer;color:var(--muted)}
   .toggle button.on{background:var(--green);color:#fff}
+  .sale-mode{display:flex;flex-wrap:wrap;margin:2px 0 10px}
+  .sale-mode button{flex:1;min-width:92px}
+  .cut-wrap{display:none;margin-top:10px;overflow-x:auto;-webkit-overflow-scrolling:touch}
+  .cut-table{table-layout:fixed;min-width:520px;width:100%}
+  .cut-table th:nth-child(1){width:31%}.cut-table th:nth-child(2){width:19%}
+  .cut-table th:nth-child(3){width:20%}.cut-table th:nth-child(4){width:15%}.cut-table th:nth-child(5){width:15%}
+  .cut-table td{padding:4px 5px;vertical-align:middle}
+  .cut-table input{width:100%;min-width:0;padding:5px 6px;border:1px solid #cfd8d2;border-radius:5px;text-align:right;font-size:12.5px;font-variant-numeric:tabular-nums}
+  .cut-table .part-name{text-align:left;white-space:normal;line-height:1.35}
+  .cut-table tfoot td{background:var(--green-l);color:var(--green-d);font-weight:700;border-top:2px solid var(--green)}
+  .cut-source{font-size:11px;color:var(--muted);line-height:1.65;margin:8px 0}
+  .cut-source a{color:var(--green-d)}
   table{width:100%;border-collapse:collapse;font-size:12.5px;font-variant-numeric:tabular-nums}
   th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right}
   th:first-child,td:first-child{text-align:left}
@@ -126,6 +138,26 @@
     table{display:block;overflow-x:auto;white-space:nowrap;-webkit-overflow-scrolling:touch}
     .routeout{font-size:13px;line-height:2}
     .fab{display:inline-block}
+    /* 分体表：手机上换成两行卡片式，避免横向拖动才能改单价 */
+    .cut-wrap{overflow-x:visible}
+    .cut-table{display:block;min-width:0;width:100%;table-layout:auto;white-space:normal;overflow-x:visible}
+    .cut-table thead{display:none}
+    .cut-table tbody,.cut-table tfoot{display:block}
+    .cut-table tbody tr{display:grid;grid-template-columns:1fr 1fr;gap:5px 10px;padding:9px 0;border-bottom:1px solid #e6ecea}
+    .cut-table tbody td{display:block;padding:0;border:0;white-space:normal;text-align:left}
+    .cut-table td.part-name{grid-column:1/-1;font-weight:600;font-size:13.5px;line-height:1.3}
+    .cut-table tbody td:nth-child(2)::before,
+    .cut-table tbody td:nth-child(3)::before{display:block;font-size:11px;color:var(--muted);margin-bottom:3px}
+    .cut-table tbody td:nth-child(2)::before{content:'出成率 % 宰前重'}
+    .cut-table tbody td:nth-child(3)::before{content:'单价 元/kg'}
+    .cut-table tbody td:nth-child(4),
+    .cut-table tbody td:nth-child(5){grid-column:auto;font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+    .cut-table tbody td:nth-child(4)::before{content:'净重 '}
+    .cut-table tbody td:nth-child(5)::before{content:'收入 '}
+    .cut-table tbody td:nth-child(5){text-align:right}
+    .cut-table input{font-size:16px;padding:8px 9px}
+    .cut-table tfoot tr{display:flex;flex-wrap:wrap;gap:4px 12px;padding:9px 0}
+    .cut-table tfoot td{display:block;padding:0;border:0;font-size:12.5px}
   }
   /* 环节启停：折叠只控制显示，开关才控制计费 */
   .card-title{display:flex;align-items:center;gap:8px;flex:1;min-width:0}
@@ -305,13 +337,31 @@
         </div>
       </div>
 
-      <div class="card">
+      <div class="card" id="yieldCard">
         <h3><span class="tag">产出</span>出肉率与产品结构</h3>
-        <p class="hint">出成率以<strong>宰前活重</strong>（出栏重扣除运输失重）为基数。<strong>剔骨净肉</strong>约 41–45%；<strong>排骨、牛腩带骨整块卖</strong>时骨随肉计价，可售分割品合计 46–48%。良种育肥西门塔尔屠宰率约 58–60%，普通黄牛低 3–5 个点。</p>
+        <p class="hint">出成率均以<strong>宰前活重</strong>（出栏重扣除运输失重）为基数。屠宰率决定带骨胴体；三种计价方式只选一种，不会重复计算肉收入。</p>
+        <div class="toggle sale-mode" role="group" aria-label="分割肉计价方式">
+          <button id="saleBlend" class="on" onclick="setSaleMode('blend')">三档综合</button>
+          <button id="saleCut16" onclick="setSaleMode('cut16')">16 分体</button>
+          <button id="saleCut32" onclick="setSaleMode('cut32')">32 分体</button>
+        </div>
         <div class="row">
           <div class="f"><label>屠宰率（带骨胴体）</label><input name="dressRate" type="number" step="0.5"><span class="def">% 宰前重</span></div>
-          <div class="f"><label>可售分割品出成率</label><input name="meatRate" type="number" step="0.5"><span class="def">% 宰前重 · 含带骨排骨</span></div>
-          <div class="f"><label>牛骨回收价</label><input name="bonePrice" type="number" step="0.1"><span class="def">元/公斤（胴体−净肉）</span></div>
+          <div class="f" id="meatRateField"><label>可售分割品出成率</label><input name="meatRate" type="number" step="0.5"><span class="def">% 宰前重 · 含带骨排骨</span></div>
+          <div class="f"><label>未列余骨回收价</label><input name="bonePrice" type="number" step="0.1"><span class="def">元/kg（胴体−已列分体）</span></div>
+        </div>
+        <p class="hint" id="saleModeHint">三档综合：剔骨净肉约 41–45%；排骨、牛腩带骨整块卖时，可售分割品合计约 46–48%。三档售价在下方「分割肉渠道售价」填写。</p>
+        <div class="cut-wrap" id="cut16Panel">
+          <div class="note"><b>16 分体计价模板：</b>默认分项出成合计 47%，只是起步假设，<b>不是统一标准</b>。请按合同逐项改名称对应的出成率与单价；不适用的行填 0。</div>
+          <table class="cut-table"><thead><tr><th>部位（16 项）</th><th>出成率<br>% 宰前重</th><th>单价<br>元/kg</th><th>净重<br>kg/头</th><th>收入<br>元/头</th></tr></thead><tbody id="cut16Body"></tbody><tfoot id="cut16Foot"></tfoot></table>
+        </div>
+        <div class="cut-wrap" id="cut32Panel">
+          <div class="note"><b>32 分体计价模板：</b>默认分项出成合计 47%，只是起步假设，<b>不是统一标准</b>。32 项把上脑、眼肉、排骨、牛腩、腱子等拆得更细；带骨与去骨价格不要混填。</div>
+          <table class="cut-table"><thead><tr><th>部位（32 项）</th><th>出成率<br>% 宰前重</th><th>单价<br>元/kg</th><th>净重<br>kg/头</th><th>收入<br>元/头</th></tr></thead><tbody id="cut32Body"></tbody><tfoot id="cut32Foot"></tfoot></table>
+        </div>
+        <div class="cut-wrap" id="cutMetaWrap">
+          <p class="cut-source">部位名称参考 <a href="https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=DF968632D72DA07A862722E670680F3D" target="_blank" rel="noopener">GB/T 17238-2022《鲜、冻分割牛肉》</a>的分割口径；该标准不提供本表这些固定出成率。网上“16/32 分体”整包报价也不能反推出逐项比例。</p>
+          <div class="note" id="cutMeta"></div>
         </div>
         <div class="note" id="wtNote"></div>
       </div>
@@ -347,8 +397,8 @@
         </div>
       </div>
 
-      <div class="card">
-        <h3><span class="tag">销售</span>分割肉渠道售价</h3>
+      <div class="card" id="blendSalesCard">
+        <h3><span class="tag">销售</span>分割肉渠道售价（仅三档综合）</h3>
         <p class="hint">按可售分割品的销售结构填写，三档占比之和应为 100%。排骨、牛腩带骨整块卖时，把带骨骨重计入上一张卡的出成率，价格按带骨价填。2025 年牛肉集贸市场均价约 62–70 元/公斤，部位价差很大。</p>
         <div class="row">
           <div class="f"><label>高端部位占比(里脊/眼肉/上脑)</label><input name="s1share" type="number" step="1"><span class="def">%</span></div>
@@ -467,7 +517,7 @@
 
   <p class="footnote">
     默认值依据（公开行情，仅供测算参考，实际以当批交易为准）：2025 年主产省活牛均价约 26–27 元/公斤、牛肉集贸均价约 62–70 元/公斤（农业农村部及山东、四川畜牧部门监测）；
-    良种育肥肉牛屠宰率约 56–60%、净肉率 45–50%，普通黄牛净肉率约 35–42%；全套牛下水市场报价约 800–1350 元/套，牛皮约 250–350 元/张（惠农网等批发报价）；
+    良种育肥肉牛屠宰率约 56–60%、剔骨净肉率约 41–45%（普通黄牛净肉率约 35–42%；排骨、牛腩带骨整块卖时，可售分割品约 46–48%）；16 / 32 分体的逐项出成与单价是按常见部位结构做的起步假设（合计 47%），国标 GB/T 17238-2022 只规范分割产品种类与技术要求，不提供这类固定比例，务必按当批结算单改；全套牛下水市场报价约 800–1350 元/套，牛皮约 250–350 元/张（惠农网等批发报价）；
     产地检疫费 3 元/头、屠宰检疫费 6 元/头（国家发改委、财政部规定上限）。屠宰代宰费、运费、渠道扣点与金融费率各地差异大，请按实际合同修改。<br>
     本工具在本机浏览器运行，数据自动保存在本浏览器；清除浏览器数据会丢失，可用「导出测算单」留档。
   </p>
@@ -517,6 +567,7 @@
   </div>
 </div>
 
+<script src="cut-templates.js"></script>
 <script>
 const DEFAULTS = {
   heads:10, liveWt:500, livePrice:27,
@@ -524,7 +575,7 @@ const DEFAULTS = {
   freight:80, shrink:1.5, escortFee:2, transIns:0.05, deathRes:0.1, unloadFee:8,
   slaughterFee:300, slaughterQua:6, chillFee:40, cutPack:60, cutLoss:3, coldStore:30, plantOH:50, harmless:5,
   dressRate:58, meatRate:47, bonePrice:1.5,
-  offalMode:'set', offalSetPrice:1000,
+  saleMode:'blend', offalMode:'set', offalSetPrice:1000,
   ob_baiye_w:3.5, ob_baiye_p:50, ob_du_w:8, ob_du_p:26, ob_chang_w:7, ob_chang_p:18,
   ob_zang_w:12, ob_zang_p:16, ob_tou_w:15, ob_tou_p:10, ob_she_w:1.5, ob_she_p:60,
   ob_xue_w:10, ob_xue_p:3, ob_other:30,
@@ -539,6 +590,11 @@ const DEFAULTS = {
   rtRate:0.35, rtToll:0, rtTons:'',
   gatePrice:30
 };
+// 新分体字段也纳入“恢复默认”和旧浏览器存档的默认值补全。
+Object.values(CUT_TEMPLATES).forEach(list=>list.forEach(item=>{
+  DEFAULTS[cutYieldKey(item)]=item.y;
+  DEFAULTS[cutPriceKey(item)]=item.p;
+}));
 const CITY_PAIRS=[["北京",["北京"]],["天津",["天津"]],["河北省",["石家庄","唐山","秦皇岛","邯郸","邢台","保定","张家口","承德","沧州","廊坊","衡水"]],["山西省",["太原","大同","阳泉","长治","晋城","朔州","晋中","运城","忻州","临汾","吕梁"]],["内蒙古",["呼和浩特","包头","乌海","赤峰","通辽","鄂尔多斯","呼伦贝尔","巴彦淖尔","乌兰察布","兴安","锡林郭勒","阿拉善盟"]],["辽宁省",["沈阳","大连","鞍山","抚顺","本溪","丹东","锦州","营口","阜新","辽阳","盘锦","铁岭","朝阳","葫芦岛"]],["吉林省",["长春","吉林市","四平","辽源","通化","白山","松原","白城","延边"]],["黑龙江省",["哈尔滨","齐齐哈尔","鸡西","鹤岗","双鸭山","大庆","伊春","佳木斯","七台河","牡丹江","黑河","绥化","大兴安岭"]],["上海",["上海"]],["江苏省",["南京","无锡","徐州","常州","苏州","南通","连云港","淮安","盐城","扬州","镇江","泰州","宿迁"]],["浙江省",["杭州","宁波","温州","嘉兴","湖州","绍兴","金华","衢州","舟山","台州","丽水"]],["安徽省",["合肥","芜湖","蚌埠","淮南","马鞍山","淮北","铜陵","安庆","黄山","滁州","阜阳","宿州","六安","亳州","池州","宣城"]],["福建省",["福州","厦门","莆田","三明","泉州","漳州","南平","龙岩","宁德"]],["江西省",["南昌","景德镇","萍乡","九江","新余","鹰潭","赣州","吉安","宜春","抚州","上饶"]],["山东省",["济南","青岛","淄博","枣庄","东营","烟台","潍坊","济宁","泰安","威海","日照","临沂","德州","聊城","滨州","菏泽"]],["河南省",["郑州","开封","洛阳","平顶山","安阳","鹤壁","新乡","焦作","濮阳","许昌","漯河","三门峡","南阳","商丘","信阳","周口","驻马店"]],["湖北省",["武汉","黄石","十堰","宜昌","襄阳","鄂州","荆门","孝感","荆州","黄冈","咸宁","随州","恩施"]],["湖南省",["长沙","株洲","湘潭","衡阳","邵阳","岳阳","常德","张家界","益阳","郴州","永州","怀化","娄底","湘西"]],["广东省",["广州","韶关","深圳","珠海","汕头","佛山","江门","湛江","茂名","肇庆","惠州","梅州","汕尾","河源","阳江","清远","东莞","中山","潮州","揭阳","云浮"]],["广西",["南宁","柳州","桂林","梧州","北海","防城港","钦州","贵港","玉林","百色","贺州","河池","来宾","崇左"]],["海南省",["海口","三亚","儋州"]],["重庆",["重庆"]],["四川省",["成都","自贡","攀枝花","泸州","德阳","绵阳","广元","遂宁","内江","乐山","南充","眉山","宜宾","广安","达州","雅安","巴中","资阳","阿坝","甘孜","凉山"]],["贵州省",["贵阳","六盘水","遵义","安顺","毕节","铜仁","黔西南","黔东南","黔南"]],["云南省",["昆明","曲靖","玉溪","保山","昭通","丽江","普洱","临沧","楚雄","红河","文山","西双版纳","大理","德宏","怒江","迪庆"]],["西藏",["拉萨","日喀则","昌都","林芝","山南","那曲","阿里"]],["陕西省",["西安","铜川","宝鸡","咸阳","渭南","延安","汉中","榆林","安康","商洛"]],["甘肃省",["兰州","嘉峪关","金昌","白银","天水","武威","张掖","平凉","酒泉","庆阳","定西","陇南","临夏","甘南"]],["青海省",["西宁","海东","海北","黄南","海南自治州","果洛","玉树","海西"]],["宁夏",["银川","石嘴山","吴忠","固原","中卫"]],["新疆",["乌鲁木齐","克拉玛依","吐鲁番","哈密","昌吉","博尔塔拉","巴音郭楞","阿克苏","克孜勒苏柯尔克孜","喀什","和田","伊犁","塔城","阿勒泰"]]];
 const CITY_GEO={"南充":{"lng":106.08,"lat":30.78},"漳州":{"lng":117.65,"lat":24.52},"清远":{"lng":113.03,"lat":23.7},"黄南":{"lng":102.02,"lat":35.52},"莆田":{"lng":119.0,"lat":25.43},"佛山":{"lng":113.12,"lat":23.02},"大理":{"lng":100.23,"lat":25.6},"塔城":{"lng":82.98,"lat":46.75},"鹰潭":{"lng":117.07,"lat":28.27},"三亚":{"lng":109.5,"lat":18.25},"海口":{"lng":110.32,"lat":20.03},"连江":{"lng":119.53,"lat":26.2},"鹤岗":{"lng":130.27,"lat":47.33},"鸡西":{"lng":130.97,"lat":45.3},"宜宾":{"lng":104.55,"lat":28.7},"安阳":{"lng":114.38,"lat":36.1},"通辽":{"lng":122.27,"lat":43.62},"呼和浩特":{"lng":111.73,"lat":40.83},"黑河":{"lng":127.48,"lat":50.25},"榆林":{"lng":109.73,"lat":38.28},"茂名":{"lng":110.92,"lat":21.67},"嘉义":{"lng":120.43,"lat":23.48},"厦门":{"lng":118.08,"lat":24.48},"宿州":{"lng":116.98,"lat":33.63},"阿坝":{"lng":101.7,"lat":32.9},"南宁":{"lng":108.37,"lat":22.82},"文山":{"lng":104.25,"lat":23.37},"海北":{"lng":100.9,"lat":36.97},"揭阳":{"lng":116.37,"lat":23.55},"伊春":{"lng":128.9,"lat":47.73},"三门峡":{"lng":111.2,"lat":34.78},"柳州":{"lng":109.42,"lat":24.33},"东莞":{"lng":113.75,"lat":23.05},"三明":{"lng":117.62,"lat":26.27},"周口":{"lng":114.65,"lat":33.62},"安庆":{"lng":117.05,"lat":30.53},"德宏":{"lng":98.58,"lat":24.43},"上饶":{"lng":117.92,"lat":28.43},"安康":{"lng":109.02,"lat":32.68},"玉溪":{"lng":102.55,"lat":24.35},"武汉":{"lng":114.3,"lat":30.6},"池州":{"lng":117.48,"lat":30.67},"开封":{"lng":114.3,"lat":34.8},"内江":{"lng":105.05,"lat":29.58},"临沂":{"lng":118.35,"lat":35.05},"淮南":{"lng":117.0,"lat":32.63},"朝阳":{"lng":120.47,"lat":41.58},"随州":{"lng":113.37,"lat":31.72},"定西":{"lng":104.62,"lat":35.58},"临沧":{"lng":100.08,"lat":23.88},"吐鲁番":{"lng":89.17,"lat":42.95},"金昌":{"lng":102.18,"lat":38.5},"彰化":{"lng":120.53,"lat":24.08},"六安":{"lng":116.5,"lat":31.77},"遵义":{"lng":106.92,"lat":27.73},"泰安":{"lng":117.08,"lat":36.2},"南通":{"lng":120.88,"lat":31.98},"淮北":{"lng":116.8,"lat":33.95},"凉山":{"lng":102.27,"lat":27.9},"西双版纳":{"lng":100.8,"lat":22.02},"松原":{"lng":124.82,"lat":45.13},"景德镇":{"lng":117.17,"lat":29.27},"贵阳":{"lng":106.63,"lat":26.65},"贵港":{"lng":109.6,"lat":23.1},"常州":{"lng":119.95,"lat":31.78},"吕梁":{"lng":111.13,"lat":37.52},"澎湖":{"lng":119.58,"lat":23.58},"荆州":{"lng":112.23,"lat":30.33},"扬州":{"lng":119.4,"lat":32.4},"恩施":{"lng":109.47,"lat":30.3},"林芝":{"lng":94.37,"lat":29.68},"四平":{"lng":124.35,"lat":43.17},"攀枝花":{"lng":101.72,"lat":26.58},"澳门":{"lng":113.33,"lat":22.13},"赣州":{"lng":114.93,"lat":25.83},"威海":{"lng":122.12,"lat":37.52},"荆门":{"lng":112.2,"lat":31.03},"淮安":{"lng":119.02,"lat":33.62},"玉林":{"lng":110.17,"lat":22.63},"衡阳":{"lng":112.57,"lat":26.9},"桂林":{"lng":110.28,"lat":25.28},"红河":{"lng":103.4,"lat":23.37},"杭州":{"lng":120.15,"lat":30.28},"临汾":{"lng":111.52,"lat":36.08},"青岛":{"lng":120.38,"lat":36.07},"包头":{"lng":109.83,"lat":40.65},"广元":{"lng":105.83,"lat":32.43},"平顶山":{"lng":113.18,"lat":33.77},"台州":{"lng":121.43,"lat":28.68},"甘孜":{"lng":101.97,"lat":30.05},"甘南":{"lng":123.5,"lat":47.92},"龙岩":{"lng":117.03,"lat":25.1},"庆阳":{"lng":107.63,"lat":35.73},"保山":{"lng":99.17,"lat":25.12},"中山":{"lng":121.63,"lat":38.92},"海南自治州":{"lng":102.375,"lat":35.895},"新余":{"lng":114.92,"lat":27.82},"平凉":{"lng":106.67,"lat":35.55},"湖州":{"lng":120.08,"lat":30.9},"湘潭":{"lng":112.95,"lat":27.78},"漯河":{"lng":114.02,"lat":33.58},"乐山":{"lng":103.77,"lat":29.57},"乌鲁木齐":{"lng":87.6,"lat":43.8},"乌海":{"lng":106.82,"lat":39.67},"重庆":{"lng":106.55,"lat":29.57},"香港":{"lng":114.08,"lat":22.2},"焦作":{"lng":113.25,"lat":35.22},"十堰":{"lng":110.78,"lat":32.65},"石嘴山":{"lng":106.38,"lat":39.02},"宿迁":{"lng":118.28,"lat":33.97},"合肥":{"lng":117.25,"lat":31.83},"黄冈":{"lng":114.87,"lat":30.45},"孝感":{"lng":113.92,"lat":30.93},"果洛":{"lng":100.23,"lat":34.48},"成都":{"lng":104.07,"lat":30.67},"台东":{"lng":121.15,"lat":22.75},"海西":{"lng":97.37,"lat":37.37},"金门":{"lng":118.32,"lat":24.43},"保定":{"lng":115.47,"lat":38.87},"温州":{"lng":120.7,"lat":28.0},"延安":{"lng":109.48,"lat":36.6},"晋城":{"lng":112.83,"lat":35.5},"邵阳":{"lng":111.47,"lat":27.25},"鹤壁":{"lng":114.28,"lat":35.75},"博尔塔拉":{"lng":82.07,"lat":44.9},"承德":{"lng":117.93,"lat":40.97},"日照":{"lng":119.52,"lat":35.42},"晋中":{"lng":112.75,"lat":37.68},"怀化":{"lng":110.0,"lat":27.57},"潮州":{"lng":116.62,"lat":23.67},"烟台":{"lng":121.43,"lat":37.45},"常德":{"lng":111.68,"lat":29.05},"亳州":{"lng":115.78,"lat":33.85},"许昌":{"lng":113.83,"lat":34.0},"昌吉":{"lng":87.3,"lat":44.02},"福州":{"lng":119.3,"lat":26.08},"抚顺":{"lng":123.9,"lat":41.88},"济南":{"lng":116.98,"lat":36.67},"广安":{"lng":106.63,"lat":30.47},"山南":{"lng":91.77,"lat":29.23},"楚雄":{"lng":101.55,"lat":25.03},"石家庄":{"lng":114.52,"lat":38.05},"张家界":{"lng":110.47,"lat":29.13},"吉安":{"lng":114.9,"lat":27.05},"肇庆":{"lng":112.47,"lat":23.05},"信阳":{"lng":114.07,"lat":32.13},"太原":{"lng":112.55,"lat":37.87},"辽源":{"lng":125.13,"lat":42.88},"齐齐哈尔":{"lng":123.95,"lat":47.33},"双鸭山":{"lng":131.15,"lat":46.63},"苏州":{"lng":120.58,"lat":31.3},"新乡":{"lng":113.8,"lat":35.2},"永州":{"lng":111.62,"lat":26.43},"衢州":{"lng":118.87,"lat":28.93},"汕头":{"lng":116.68,"lat":23.35},"聊城":{"lng":115.98,"lat":36.45},"和田":{"lng":79.92,"lat":37.12},"日喀则":{"lng":88.88,"lat":29.27},"娄底":{"lng":112.0,"lat":27.73},"黔西南":{"lng":105.555,"lat":25.405},"洛阳":{"lng":112.45,"lat":34.62},"防城港":{"lng":108.35,"lat":21.7},"咸宁":{"lng":114.32,"lat":29.85},"盘锦":{"lng":122.07,"lat":41.12},"葫芦岛":{"lng":120.83,"lat":40.72},"钦州":{"lng":108.62,"lat":21.95},"镇江":{"lng":119.45,"lat":32.2},"江门":{"lng":113.08,"lat":22.58},"酒泉":{"lng":98.52,"lat":39.75},"南昌":{"lng":115.85,"lat":28.68},"辽阳":{"lng":123.07,"lat":41.22},"南投":{"lng":120.67,"lat":23.92},"衡水":{"lng":115.68,"lat":37.73},"宣城":{"lng":118.75,"lat":30.95},"桃园":{"lng":121.3,"lat":24.97},"济宁":{"lng":116.58,"lat":35.42},"基隆":{"lng":121.73,"lat":25.13},"固原":{"lng":106.28,"lat":36.0},"台中":{"lng":120.67,"lat":24.15},"郴州":{"lng":113.02,"lat":25.78},"伊犁":{"lng":81.32,"lat":43.92},"黔南":{"lng":107.52,"lat":26.27},"本溪":{"lng":123.77,"lat":41.3},"锦州":{"lng":121.13,"lat":41.1},"大庆":{"lng":125.03,"lat":46.58},"屏东":{"lng":120.48,"lat":22.67},"大兴安岭":{"lng":124.12,"lat":50.42},"商丘":{"lng":115.65,"lat":34.45},"高雄":{"lng":120.37,"lat":22.63},"绍兴":{"lng":120.47,"lat":30.08},"花莲":{"lng":121.6,"lat":23.98},"六盘水":{"lng":104.83,"lat":26.6},"克孜勒苏柯尔克孜":{"lng":76.205,"lat":39.76},"湘西":{"lng":109.73,"lat":28.32},"绥化":{"lng":126.98,"lat":46.63},"吴忠":{"lng":106.2,"lat":37.98},"金华":{"lng":119.65,"lat":29.08},"无锡":{"lng":120.3,"lat":31.57},"雅安":{"lng":103.0,"lat":29.98},"台南":{"lng":120.32,"lat":23.32},"临夏":{"lng":103.0,"lat":35.5},"邢台":{"lng":114.48,"lat":37.07},"廊坊":{"lng":116.7,"lat":39.52},"昆明":{"lng":102.72,"lat":25.05},"深圳":{"lng":114.05,"lat":22.55},"邯郸":{"lng":114.48,"lat":36.62},"运城":{"lng":110.98,"lat":35.02},"黄石":{"lng":115.03,"lat":30.2},"襄樊":{"lng":112.15,"lat":32.02},"台北":{"lng":121.47,"lat":25.02},"苗栗":{"lng":120.8,"lat":24.53},"通化":{"lng":125.93,"lat":41.73},"云林":{"lng":120.53,"lat":23.72},"上海":{"lng":121.47,"lat":31.23},"潍坊":{"lng":119.15,"lat":36.7},"贺州":{"lng":111.55,"lat":24.42},"普洱":{"lng":100.735,"lat":23.43},"白城":{"lng":122.83,"lat":45.62},"资阳":{"lng":112.32,"lat":28.6},"曲靖":{"lng":103.8,"lat":25.5},"长治":{"lng":113.03,"lat":36.05},"兴安":{"lng":124.12,"lat":50.42},"湛江":{"lng":110.35,"lat":21.27},"哈尔滨":{"lng":126.53,"lat":45.8},"呼伦贝尔":{"lng":119.77,"lat":49.22},"渭南":{"lng":109.5,"lat":34.5},"鞍山":{"lng":122.98,"lat":41.1},"长沙":{"lng":112.93,"lat":28.23},"中卫":{"lng":105.18,"lat":37.52},"泸州":{"lng":105.43,"lat":28.87},"陇南":{"lng":104.92,"lat":33.4},"菏泽":{"lng":115.585,"lat":35.26},"德阳":{"lng":104.38,"lat":31.13},"广州":{"lng":113.27,"lat":23.13},"阜阳":{"lng":115.82,"lat":32.9},"岳阳":{"lng":113.12,"lat":29.15},"大连":{"lng":121.62,"lat":38.92},"丹东":{"lng":124.38,"lat":40.13},"萍乡":{"lng":113.85,"lat":27.63},"兰州":{"lng":103.82,"lat":36.07},"梅州":{"lng":116.12,"lat":24.28},"嘉峪关":{"lng":98.27,"lat":39.8},"沈阳":{"lng":123.43,"lat":41.8},"绵阳":{"lng":104.73,"lat":31.47},"海东":{"lng":102.12,"lat":36.5},"阿勒泰":{"lng":88.13,"lat":47.85},"遂宁":{"lng":105.57,"lat":30.52},"泉州":{"lng":118.67,"lat":24.88},"河源":{"lng":114.7,"lat":23.73},"营口":{"lng":122.23,"lat":40.67},"连云港":{"lng":119.22,"lat":34.6},"那曲":{"lng":92.07,"lat":31.48},"宜昌":{"lng":111.28,"lat":30.7},"七台河":{"lng":130.95,"lat":45.78},"滁州":{"lng":118.32,"lat":32.3},"朔州":{"lng":112.43,"lat":39.33},"张家口":{"lng":114.88,"lat":40.82},"铜陵":{"lng":117.78,"lat":30.95},"怒江":{"lng":98.85,"lat":25.85},"牡丹江":{"lng":129.6,"lat":44.58},"益阳":{"lng":112.32,"lat":28.6},"北海":{"lng":109.12,"lat":21.48},"宜春":{"lng":114.38,"lat":27.8},"新北":{"lng":119.97,"lat":31.83},"天水":{"lng":105.72,"lat":34.58},"阳泉":{"lng":113.57,"lat":37.85},"咸阳":{"lng":108.7,"lat":34.33},"自贡":{"lng":104.78,"lat":29.35},"云浮":{"lng":112.03,"lat":22.92},"安顺":{"lng":105.95,"lat":26.25},"崇左":{"lng":107.37,"lat":22.4},"丽江":{"lng":100.23,"lat":26.88},"北京":{"lng":116.4,"lat":39.9},"拉萨":{"lng":91.13,"lat":29.65},"阿里":{"lng":80.1,"lat":32.5},"西安":{"lng":108.93,"lat":34.27},"宝鸡":{"lng":107.13,"lat":34.37},"西宁":{"lng":101.78,"lat":36.62},"丽水":{"lng":119.92,"lat":28.45},"喀什":{"lng":75.98,"lat":39.47},"驻马店":{"lng":114.02,"lat":32.98},"玉树":{"lng":97.02,"lat":33.0},"铜川":{"lng":108.93,"lat":34.9},"莱芜":{"lng":117.67,"lat":36.22},"来宾":{"lng":109.23,"lat":23.73},"巴音郭楞":{"lng":86.15,"lat":41.77},"昭通":{"lng":103.72,"lat":27.33},"达州":{"lng":107.5,"lat":31.22},"濮阳":{"lng":115.03,"lat":35.77},"芜湖":{"lng":118.57,"lat":31.15},"汕尾":{"lng":115.37,"lat":22.78},"阳江":{"lng":111.98,"lat":21.87},"九江":{"lng":115.88,"lat":29.62},"抚州":{"lng":116.35,"lat":28.0},"铁岭":{"lng":123.83,"lat":42.3},"枣庄":{"lng":117.32,"lat":34.82},"武威":{"lng":102.63,"lat":37.93},"德州":{"lng":116.3,"lat":37.45},"大同":{"lng":124.82,"lat":46.03},"银川":{"lng":106.28,"lat":38.47},"毕节":{"lng":105.28,"lat":27.3},"株洲":{"lng":113.13,"lat":27.72},"珠海":{"lng":113.57,"lat":22.27},"延边":{"lng":129.5,"lat":42.88},"吉林市":{"lng":126.55,"lat":43.83},"阜新":{"lng":121.75,"lat":42.07},"忻州":{"lng":112.73,"lat":38.42},"乌兰察布":{"lng":113.12,"lat":40.98},"巴中":{"lng":106.77,"lat":31.85},"张掖":{"lng":100.45,"lat":38.93},"佳木斯":{"lng":130.37,"lat":46.82},"泰州":{"lng":119.92,"lat":32.45},"韶关":{"lng":113.6,"lat":24.82},"淄博":{"lng":118.05,"lat":36.82},"天津":{"lng":117.2,"lat":39.12},"鄂尔多斯":{"lng":109.8,"lat":39.62},"马鞍山":{"lng":118.5,"lat":31.7},"南平":{"lng":118.17,"lat":26.65},"河池":{"lng":108.07,"lat":24.7},"黄山":{"lng":118.33,"lat":29.72},"唐山":{"lng":118.2,"lat":39.63},"白山":{"lng":126.42,"lat":41.93},"蚌埠":{"lng":117.38,"lat":32.92},"商洛":{"lng":109.93,"lat":33.87},"鄂州":{"lng":114.88,"lat":30.4},"滨州":{"lng":117.97,"lat":37.38},"徐州":{"lng":117.18,"lat":34.27},"阿克苏":{"lng":80.27,"lat":41.17},"巢湖":{"lng":117.87,"lat":31.6},"东营":{"lng":118.67,"lat":37.43},"黔东南":{"lng":107.97,"lat":26.58},"梧州":{"lng":111.27,"lat":23.48},"巴彦淖尔":{"lng":107.42,"lat":40.75},"惠州":{"lng":114.42,"lat":23.12},"新竹":{"lng":120.95,"lat":24.82},"百色":{"lng":106.62,"lat":23.9},"阿拉善盟":{"lng":105.67,"lat":38.83},"长春":{"lng":125.32,"lat":43.9},"哈密":{"lng":93.52,"lat":42.83},"眉山":{"lng":103.83,"lat":30.05},"嘉兴":{"lng":120.75,"lat":30.75},"克拉玛依":{"lng":84.87,"lat":45.6},"汉中":{"lng":107.02,"lat":33.07},"迪庆":{"lng":99.7,"lat":27.83},"盐城":{"lng":120.15,"lat":33.35},"白银":{"lng":104.18,"lat":36.55},"锡林郭勒":{"lng":116.07,"lat":43.95},"秦皇岛":{"lng":119.6,"lat":39.93},"昌都":{"lng":97.18,"lat":31.13},"赤峰":{"lng":118.92,"lat":42.27},"宜兰":{"lng":121.75,"lat":24.77},"沧州":{"lng":116.83,"lat":38.3},"南京":{"lng":118.78,"lat":32.07},"舟山":{"lng":122.2,"lat":30.0},"郑州":{"lng":113.62,"lat":34.75},"宁德":{"lng":119.52,"lat":26.67},"宁波":{"lng":121.55,"lat":29.87},"南阳":{"lng":112.53,"lat":33.0},"襄阳":{"lng":112.12,"lat":32.01},"铜仁":{"lng":109.18,"lat":27.72},"儋州":{"lng":109.58,"lat":19.52}};
 const TRUCKS=[
@@ -572,6 +628,7 @@ function collect(){
     if(V.modules&&V.modules[key]===false) def.fields.forEach(name=>o[name]=0);
   });
   o.offalMode=V.offalMode;
+  o.saleMode=V.saleMode||'blend';
   o.modules=Object.assign({},V.modules);
   return o;
 }
@@ -584,9 +641,25 @@ function calc(over){
   m.liveWt=p.liveWt;
   m.killWt=p.liveWt*(1-p.shrink/100);                 // 宰前活重
   m.carcass=m.killWt*p.dressRate/100;                // 胴体
-  m.meatGross=m.killWt*p.meatRate/100;              // 净肉(分割前)
-  m.saleMeat=m.meatGross*(1-p.cutLoss/100);         // 可售净肉
-  m.bone=Math.max(0,m.carcass-m.meatGross);         // 牛骨
+  m.saleMode=CUT_TEMPLATES[p.saleMode]?p.saleMode:'blend';
+  m.cutItems=[];
+  m.cutYield=0;
+  if(m.saleMode==='blend'){
+    m.meatGross=m.killWt*p.meatRate/100;            // 三档：分割前合计
+    m.saleMeat=m.meatGross*(1-p.cutLoss/100);
+  }else{
+    // 分体：逐项重量×逐项价格；三档售价不再参与，避免两套收入叠加。
+    m.cutItems=CUT_TEMPLATES[m.saleMode].map(item=>{
+      const y=Number(p[cutYieldKey(item)])||0, price=Number(p[cutPriceKey(item)])||0;
+      const gross=m.killWt*y/100, sale=gross*(1-p.cutLoss/100);
+      return {key:item.key,name:item.name,yield:y,price,gross,sale,rev:sale*price};
+    });
+    m.cutYield=m.cutItems.reduce((s,it)=>s+it.yield,0);
+    m.meatGross=m.cutItems.reduce((s,it)=>s+it.gross,0);
+    m.saleMeat=m.cutItems.reduce((s,it)=>s+it.sale,0);
+  }
+  // 只回收“胴体−已列分体”的未列余骨；排骨等已含骨重不会在这里再卖一次。
+  m.bone=Math.max(0,m.carcass-m.meatGross);
   m.shrinkKg=m.liveWt-m.killWt;
 
   const liveValue=p.liveWt*p.livePrice;             // 活牛货值(按出栏重)
@@ -625,8 +698,13 @@ function calc(over){
 
   // 收入
   const shareSum=p.s1share+p.s2share+p.s3share;
-  m.avgMeatPrice = shareSum>0 ? (p.s1share*p.s1price+p.s2share*p.s2price+p.s3share*p.s3price)/shareSum : 0;
-  m.meatRev=m.saleMeat*m.avgMeatPrice;
+  if(m.saleMode==='blend'){
+    m.avgMeatPrice = shareSum>0 ? (p.s1share*p.s1price+p.s2share*p.s2price+p.s3share*p.s3price)/shareSum : 0;
+    m.meatRev=m.saleMeat*m.avgMeatPrice;
+  }else{
+    m.meatRev=m.cutItems.reduce((s,it)=>s+it.rev,0);
+    m.avgMeatPrice=m.saleMeat>0?m.meatRev/m.saleMeat:0;
+  }
   m.shareSum=shareSum;
 
   let offal;
@@ -643,7 +721,8 @@ function calc(over){
   m.hideRev=p.hidePrice;
   m.boneRev=m.bone*p.bonePrice;
   m.otherByRev=p.otherBy && p.offalMode==='set' ? p.otherBy : (p.offalMode==='set'?p.otherBy:0);
-  m.revTotal=m.meatRev+m.offalRev+m.hideRev+m.boneRev+m.otherByRev;
+  m.remainderRev=m.offalRev+m.hideRev+m.boneRev+m.otherByRev;
+  m.revTotal=m.meatRev+m.remainderRev;
 
   // ④ 冷链分销
   const g4={name:'④ 冷链分销', items:[]};
@@ -683,9 +762,27 @@ function calc(over){
   m.costTotal=0; m.groups.forEach(g=>{g.subtotal=0; g.items.forEach(it=>{m.costTotal+=it[1];g.subtotal+=it[1];});});
   m.profit=m.revTotal-m.costTotal;
   m.margin=m.costTotal>0?m.profit/m.costTotal*100:0;
-  m.bePrice=m.saleMeat>0?(m.costTotal-(m.offalRev+m.hideRev+m.boneRev+m.otherByRev))/m.saleMeat:0;
+  m.bePrice=m.saleMeat>0?(m.costTotal-m.remainderRev)/m.saleMeat:0;
   m.retailTotal=m.saleMeat*p.retail;
   return m;
+}
+
+function meatPriceOverrides(p,factor){
+  const over={};
+  if((CUT_TEMPLATES[p.saleMode]?p.saleMode:'blend')==='blend'){
+    ['s1price','s2price','s3price'].forEach(k=>over[k]=p[k]*factor);
+  }else{
+    CUT_TEMPLATES[p.saleMode].forEach(item=>over[cutPriceKey(item)]=(Number(p[cutPriceKey(item)])||0)*factor);
+  }
+  return over;
+}
+function meatYieldOverrides(p,newTotal){
+  const over={};
+  if((CUT_TEMPLATES[p.saleMode]?p.saleMode:'blend')==='blend'){ over.meatRate=newTotal; return over; }
+  const oldTotal=CUT_TEMPLATES[p.saleMode].reduce((s,item)=>s+(Number(p[cutYieldKey(item)])||0),0);
+  const scale=oldTotal>0?newTotal/oldTotal:0;
+  CUT_TEMPLATES[p.saleMode].forEach(item=>over[cutYieldKey(item)]=(Number(p[cutYieldKey(item)])||0)*scale);
+  return over;
 }
 
 function render(){
@@ -718,7 +815,11 @@ function render(){
 
   // 收入表
   const rb=document.querySelector('#revTable tbody');
-  let rows='<tr><td>可售分割净肉</td><td>'+fmt1(m.saleMeat)+' kg</td><td>'+fmt(m.meatRev)+'</td></tr>';
+  const meatLabel=m.saleMode==='blend'?'可售分割品':CUT_MODE_LABELS[m.saleMode]+'计价合计';
+  let rows='<tr><td>'+meatLabel+'</td><td>'+fmt1(m.saleMeat)+' kg</td><td>'+fmt(m.meatRev)+'</td></tr>';
+  if(m.cutItems.length){
+    m.cutItems.forEach(it=>{rows+='<tr><td>　'+it.name+'</td><td>'+fmt1(it.sale)+' kg × '+fmt1(it.price)+'</td><td>'+fmt(it.rev)+'</td></tr>';});
+  }
   if(m.offalItems.length){
     m.offalItems.forEach(a=>{rows+='<tr><td>　'+a[0]+'</td><td>'+fmt1(a[1])+' kg × '+fmt1(a[2])+'</td><td>'+fmt(a[1]*a[2])+'</td></tr>';});
     rows+='<tr><td>　其他杂件</td><td>–</td><td>'+fmt(m.p.ob_other)+'</td></tr>';
@@ -748,7 +849,21 @@ function render(){
 
   // 重量提示
   wtNote.innerHTML='出栏活重 '+m.p.liveWt+'kg → 运输失重 '+fmt1(m.shrinkKg)+'kg（'+fmt1(m.p.shrink)+'%）→ 宰前重 '+fmt1(m.killWt)
-    +'kg；胴体 '+fmt1(m.carcass)+'kg，净肉 '+fmt1(m.meatGross)+'kg，扣排酸分割损耗后可售肉 <b>'+fmt1(m.saleMeat)+'kg</b>，牛骨 '+fmt1(m.bone)+'kg。';
+    +'kg；胴体 '+fmt1(m.carcass)+'kg，'+(m.saleMode==='blend'?'可售分割品（分割前）':'已列分体（分割前）')+' '+fmt1(m.meatGross)+'kg，扣排酸分割损耗后 <b>'+fmt1(m.saleMeat)+'kg</b>，未列余骨 '+fmt1(m.bone)+'kg。';
+
+  // 分体逐项重量、收入与“余下部分”汇总。余骨只算胴体减去已列分体后的差额。
+  if(m.saleMode!=='blend'){
+    m.cutItems.forEach(it=>{
+      const tr=document.querySelector('[data-cut-row="'+it.key+'"]');
+      if(tr){tr.querySelector('[data-cut-w]').textContent=fmt1(it.sale);tr.querySelector('[data-cut-r]').textContent=fmt(it.rev);}
+    });
+    document.getElementById(m.saleMode+'Foot').innerHTML='<tr><td>已列分体合计</td><td>'+fmt1(m.cutYield)+'%</td><td>加权 '+fmt1(m.avgMeatPrice)+'</td><td>'+fmt1(m.saleMeat)+'</td><td>'+fmt(m.meatRev)+'</td></tr>';
+    let meta='<b>分割肉收入 '+fmt(m.meatRev)+' 元/头</b>；余下部分收入 <b>'+fmt(m.remainderRev)+' 元/头</b>（下水 '+fmt(m.offalRev)+' + 牛皮 '+fmt(m.hideRev)+' + 未列余骨 '+fmt(m.boneRev)+' + 其他 '+fmt(m.otherByRev)+'）。'
+      +'余下部分仍在「牛下水及其他副产品」卡统一维护；表内排骨、碎腩、尾碎不再进入副产品，避免重复。';
+    if(V.modules.byproduct===false) meta+='<br><span class="warn">下水与副产品开关已关闭，上述余下部分收入目前按 0 计。</span>';
+    if(m.meatGross>m.carcass+0.01) meta+='<br><span class="warn">已列分体 '+fmt1(m.meatGross)+'kg 超过胴体 '+fmt1(m.carcass)+'kg，请检查出成率基准或屠宰率。</span>';
+    document.getElementById('cutMeta').innerHTML=meta;
+  }
 
   // 占比提示
   shareNote.innerHTML = Math.abs(m.shareSum-100)<0.01
@@ -771,15 +886,17 @@ function render(){
     ['终端加价率（相对出货价）', m.meatRev>0?fmt1(chainMarkup/m.meatRev*100)+'%':'–']
   ].map(r=>'<tr><td>'+r[0]+'</td><td style="text-align:right">'+r[1]+'</td></tr>').join('');
 
-  // 敏感性：净肉率 × 肉价系数
-  const rates=[m.p.meatRate-5,m.p.meatRate-2.5,m.p.meatRate,m.p.meatRate+2.5,m.p.meatRate+5];
+  // 敏感性：三档改总出成；分体则等比例调整全部分项出成和分项单价。
+  const baseYield=m.saleMode==='blend'?m.p.meatRate:m.cutYield;
+  const rates=[baseYield-5,baseYield-2.5,baseYield,baseYield+2.5,baseYield+5];
   const cols=[-10,-5,0,5,10];
-  let html='<thead><tr><th>净肉率 ＼ 肉价</th>'+cols.map(c=>'<th>'+(c>0?'+':'')+c+'%</th>').join('')+'</tr></thead><tbody>';
+  let html='<thead><tr><th>'+(m.saleMode==='blend'?'总出成率':'分体合计出成')+' ＼ 肉价</th>'+cols.map(c=>'<th>'+(c>0?'+':'')+c+'%</th>').join('')+'</tr></thead><tbody>';
   rates.forEach(r=>{
     html+='<tr><th>'+fmt1(r)+'%</th>';
     cols.forEach(c=>{
-      const mm=calc({meatRate:r, s1price:m.p.s1price*(1+c/100), s2price:m.p.s2price*(1+c/100), s3price:m.p.s3price*(1+c/100)});
-      const cls=c===0&&Math.abs(r-m.p.meatRate)<0.01?' style="outline:2px solid var(--green)"':'';
+      const over=Object.assign(meatYieldOverrides(m.p,r),meatPriceOverrides(m.p,1+c/100));
+      const mm=calc(over);
+      const cls=c===0&&Math.abs(r-baseYield)<0.01?' style="outline:2px solid var(--green)"':'';
       html+='<td class="'+(mm.profit>=0?'pos':'neg')+'"'+cls+'>'+fmt(mm.profit)+'</td>';
     });
     html+='</tr>';
@@ -798,7 +915,7 @@ function renderInsights(m){
   main.style.color=m.profit>=0?'var(--green-d)':'var(--red)';
   const items=[];
   items.push('综合出货价 '+fmt1(m.avgMeatPrice)+' 元/kg，保本价 '+fmt1(m.bePrice)+' 元/kg，安全垫 '+fmt1(m.avgMeatPrice-m.bePrice)+' 元/kg。');
-  const down=calc({s1price:m.p.s1price*.95,s2price:m.p.s2price*.95,s3price:m.p.s3price*.95});
+  const down=calc(meatPriceOverrides(m.p,.95));
   items.push('若肉价整体下降 5%，单头净利润约为 '+fmt(down.profit)+' 元'+(down.profit<0?'，将转为亏损，需提前锁定售价。':'。'));
   const disabled=Object.keys(MODULE_DEFS).filter(k=>V.modules[k]===false).map(k=>MODULE_DEFS[k].label);
   if(disabled.length) items.push('本次未计入：'+disabled.join('、')+'；相关输入已保留，开启后自动恢复计费。');
@@ -832,8 +949,7 @@ function routeData(){
   const g=CITY_GEO[rtFromCity.value], t=CITY_GEO[rtToCity.value];
   const goods=rtGoods.value, back=rtBack.value;
   const heads=num('heads')||0, liveWt=num('liveWt')||0;
-  const killWt=liveWt*(1-num('shrink')/100);
-  const saleMeat=killWt*num('meatRate')/100*(1-num('cutLoss')/100);
+  const saleMeat=calc().saleMeat;
   const tons=parseFloat(rtTons.value)>0?parseFloat(rtTons.value)
       :(goods==='cattle'?heads*liveWt/1000:heads*saleMeat/1000);
   const tr=routeTruck();
@@ -1011,9 +1127,40 @@ function setOffalMode(mode){
   save(); render();
 }
 
+function buildCutTables(){
+  ['cut16','cut32'].forEach(mode=>{
+    const body=document.getElementById(mode+'Body'); if(!body) return;
+    body.innerHTML=CUT_TEMPLATES[mode].map((item,i)=>{
+      const yk=cutYieldKey(item), pk=cutPriceKey(item);
+      return '<tr data-cut-row="'+item.key+'"><td class="part-name">'+(i+1)+'. '+item.name+'</td>'
+        +'<td><input name="'+yk+'" type="number" min="0" step="0.05" aria-label="'+item.name+'出成率"></td>'
+        +'<td><input name="'+pk+'" type="number" min="0" step="0.1" aria-label="'+item.name+'单价"></td>'
+        +'<td data-cut-w>–</td><td data-cut-r>–</td></tr>';
+    }).join('');
+  });
+}
+function setSaleMode(mode){
+  if(mode!=='blend'&&!CUT_TEMPLATES[mode]) mode='blend';
+  V.saleMode=mode;
+  [['saleBlend','blend'],['saleCut16','cut16'],['saleCut32','cut32']].forEach(([id,key])=>{
+    const btn=document.getElementById(id); if(!btn)return;
+    btn.classList.toggle('on',mode===key);btn.setAttribute('aria-pressed',String(mode===key));
+  });
+  document.getElementById('meatRateField').style.display=mode==='blend'?'':'none';
+  document.getElementById('blendSalesCard').style.display=mode==='blend'?'':'none';
+  document.getElementById('cut16Panel').style.display=mode==='cut16'?'block':'none';
+  document.getElementById('cut32Panel').style.display=mode==='cut32'?'block':'none';
+  document.getElementById('cutMetaWrap').style.display=mode==='blend'?'none':'block';
+  document.getElementById('saleModeHint').textContent=mode==='blend'
+    ?'三档综合：剔骨净肉约 41–45%；排骨、牛腩带骨整块卖时，可售分割品合计约 46–48%。三档售价在下方「分割肉渠道售价」填写。'
+    :CUT_MODE_LABELS[mode]+'：只按本卡逐项“宰前重×出成率×(1−分割损耗)×单价”计算肉收入，三档售价不参与；不适用项目填 0。';
+  save(); render();
+}
+
 function save(){
   const data={}; document.querySelectorAll('[name]').forEach(el=>data[el.name]=el.value);
   data.offalMode=V.offalMode;
+  data.saleMode=V.saleMode||'blend';
   data.modules=Object.assign({},V.modules);
   ['rtGoods','rtTruck','rtBack','rtFromProv','rtFromCity','rtToProv','rtToCity','rtRate','rtToll','rtTons'].forEach(n=>{
     const e=document.getElementById(n); if(e) data[n]=e.value;
@@ -1038,6 +1185,7 @@ function load(){
     if(V[el.name]!==undefined) el.value=V[el.name];
   });
   setOffalMode(V.offalMode||'set');
+  setSaleMode(V.saleMode||'blend');
   initRoute();
   // 事件
   rtFromProv.addEventListener('change',()=>cityFill('from'));
@@ -1055,17 +1203,21 @@ function resetAll(){
   V=Object.assign({},DEFAULTS); V.modules=Object.assign({},DEFAULT_MODULES);
   Object.keys(MODULE_DEFS).forEach(k=>setModule(k,V.modules[k]));
   setOffalMode('set');
+  setSaleMode('blend');
   initRoute();
   save(); render();
 }
 function exportTxt(){
   const m=calc();
   let t='牛巴士 · 活牛供应链全链条成本利润测算单\n导出时间：'+new Date().toLocaleString('zh-CN')+'\n';
-  t+='='.repeat(46)+'\n【参数】采购 '+m.p.heads+' 头；头均活重 '+m.p.liveWt+'kg；活牛价 '+m.p.livePrice+' 元/kg；屠宰率 '+m.p.dressRate+'%；可售分割品出成率 '+m.p.meatRate+'%\n\n';
+  t+='='.repeat(46)+'\n【参数】采购 '+m.p.heads+' 头；头均活重 '+m.p.liveWt+'kg；活牛价 '+m.p.livePrice+' 元/kg；屠宰率 '+m.p.dressRate+'%；计价方式 '+CUT_MODE_LABELS[m.saleMode]+'\n';
+  t+=m.saleMode==='blend'?'可售分割品出成率 '+m.p.meatRate+'%\n\n':'分体合计出成率 '+fmt1(m.cutYield)+'%（按当前分项填写值，非统一标准）\n\n';
   t+='【成本结构（元/头）】\n';
   m.groups.forEach(g=>{g.items.forEach(it=>{t+=g.name+'  '+it[0]+'：'+fmt(it[1])+'\n';});t+='  小计：'+fmt(g.subtotal)+'\n';});
   t+='总成本：'+fmt(m.costTotal)+' 元/头\n\n【收入（元/头）】\n';
-  t+='分割肉 '+fmt1(m.saleMeat)+'kg：'+fmt(m.meatRev)+'\n下水：'+fmt(m.offalRev)+'\n牛皮：'+fmt(m.hideRev)+'\n牛骨：'+fmt(m.boneRev)+'\n总收入：'+fmt(m.revTotal)+'\n\n';
+  t+=CUT_MODE_LABELS[m.saleMode]+' '+fmt1(m.saleMeat)+'kg：'+fmt(m.meatRev)+'\n';
+  if(m.cutItems.length) m.cutItems.forEach(it=>{t+='  '+it.name+'：'+fmt1(it.sale)+'kg × '+fmt1(it.price)+'元/kg = '+fmt(it.rev)+'元\n';});
+  t+='下水：'+fmt(m.offalRev)+'\n牛皮：'+fmt(m.hideRev)+'\n未列余骨：'+fmt(m.boneRev)+'\n其他副产品：'+fmt(m.otherByRev)+'\n余下部分合计：'+fmt(m.remainderRev)+'\n总收入：'+fmt(m.revTotal)+'\n\n';
   t+='单头净利润：'+fmt(m.profit)+' 元；成本利润率：'+fmt1(m.margin)+'%；保本肉价：'+fmt(m.bePrice)+' 元/kg\n';
   t+='本批次总收入：'+fmt(m.revTotal*m.p.heads)+' 元；本批次总成本：'+fmt(m.costTotal*m.p.heads)+' 元\n';
   t+='本批次净利润：'+fmt(m.profit*m.p.heads)+' 元\n';
@@ -1092,6 +1244,7 @@ function exportTxt(){
   a.href=URL.createObjectURL(blob); a.download='活牛链条测算单_'+new Date().toISOString().slice(0,10)+'.txt'; a.click();
 }
 
+buildCutTables();
 document.querySelectorAll('[name]').forEach(el=>{
   el.addEventListener('input',()=>{save();render();});
 });
