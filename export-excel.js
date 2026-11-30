@@ -5,7 +5,10 @@ function exportExcel(){
   const wb=XLSX.utils.book_new();
   const P={};
   const params=[['参数','数值','单位 / 说明']];
-  let row=14;
+  const nMods=Object.keys(MODULE_DEFS).length;          // 模块开关行数（含下水与副产品）
+  const offalModeRef="'参数'!$B$"+(6+nMods);               // 下水计价方式行
+  const paramHeadRow=8+nMods;                               // 参数表头行
+  let row=9+nMods;
   function param(key,label,unit,value){
     P[key]="'参数'!$B$"+row;
     params.push([label,typeof value==='number'?value:Number(value)||0,unit||'']);
@@ -54,8 +57,8 @@ function exportExcel(){
     ...params
   ]);
   ps['!cols']=[{wch:30},{wch:18},{wch:34}];
-  ps['!freeze']={xSplit:0,ySplit:13};
-  ps['!autofilter']={ref:'A13:C'+(row-1)};
+  ps['!freeze']={xSplit:0,ySplit:paramHeadRow};
+  ps['!autofilter']={ref:'A'+paramHeadRow+':C'+(row-1)};
   XLSX.utils.book_append_sheet(wb,ps,'参数');
 
   const ws={}; const merges=[]; let maxRow=1;
@@ -82,10 +85,11 @@ function exportExcel(){
   ];
   baseRows.forEach((a,i)=>{text('A',i+5,a[0]);formula('B',i+5,a[1]);text('C',i+5,a[2]);});
   const itemSum=['baiye','du','chang','zang','tou','she','xue'].map(k=>P['ob_'+k+'_w']+'*'+P['ob_'+k+'_p']).join('+');
-  text('A',14,'下水收入');formula('B',14,'IF(\'参数\'!$B$11=1,'+P.offalSetPrice+','+itemSum+'+'+P.ob_other+')');text('C',14,'元/头');
-  text('A',15,'牛皮收入');formula('B',15,P.hidePrice);text('C',15,'元/头');
-  text('A',16,'牛骨收入');formula('B',16,W.bone+'*'+P.bonePrice);text('C',16,'元/头');
-  text('A',17,'其他副产品');formula('B',17,'IF(\'参数\'!$B$11=1,'+P.otherBy+',0)');text('C',17,'元/头');
+  const BY=M('byproduct');
+  text('A',14,'下水收入');formula('B',14,'IF('+offalModeRef+'=1,'+P.offalSetPrice+','+itemSum+'+'+P.ob_other+')*'+BY);text('C',14,'元/头');
+  text('A',15,'牛皮收入');formula('B',15,P.hidePrice+'*'+BY);text('C',15,'元/头');
+  text('A',16,'牛骨收入');formula('B',16,W.bone+'*'+P.bonePrice+'*'+BY);text('C',16,'元/头');
+  text('A',17,'其他副产品');formula('B',17,'IF('+offalModeRef+'=1,'+P.otherBy+',0)*'+BY);text('C',17,'元/头');
   text('A',18,'总收入');formula('B',18,'SUM(B13:B17)');text('C',18,'元/头');
   text('A',20,'现金垫付基数');formula('B',20,'SUM(C24:C27,C30:C34,C37:C43)');text('C',20,'采购+调运+屠宰');
 
@@ -152,7 +156,8 @@ function exportExcel(){
       const rate='$A'+rr, factor=cc+'$4';
       const newGross='('+W.kill+'*'+rate+'/100)', newSale='('+newGross+'*(1-'+P.cutLoss+'/100))';
       const newMeatRev='('+newSale+'*'+W.avg+'*(1+'+factor+'))';
-      const newBoneRev='(MAX(0,'+W.carcass+'-'+newGross+')*'+P.bonePrice+')';
+      const bySwitch="'参数'!$B$"+(4+Object.keys(MODULE_DEFS).length);
+      const newBoneRev='(MAX(0,'+W.carcass+'-'+newGross+')*'+P.bonePrice+'*'+bySwitch+')';
       const revDelta='('+newMeatRev+'+'+newBoneRev+'-'+W.meatRev+'-'+W.boneRev+')';
       const saleDelta='('+newSale+'-'+W.sale+')';
       const revPct='('+M('distribution')+'*'+P.commission+'/100+'+M('sales')+'*('+P.platform+'+'+P.saleLoss+'+'+P.bonus+'+'+P.mkt+'+'+P.tax+')/100+'+M('finance')+'*('+P.badDebt+'/100+'+P.billRatio+'/100*'+P.billRate+'/100*'+P.billDays+'/365))';
@@ -194,7 +199,7 @@ function exportExcel(){
   ps['!merges']=[{s:{r:0,c:0},e:{r:0,c:2}}];
   eachCell(ps,()=>{});
   styleRange(ps,'A1:C1',Object.assign({},green,{font:{name:'Microsoft YaHei',sz:16,bold:true,color:'FFFFFF'}}));
-  styleRange(ps,'A4:C4',green);styleRange(ps,'A13:C13',green);
+  styleRange(ps,'A4:C4',green);styleRange(ps,'A'+paramHeadRow+':C'+paramHeadRow,green);
   styleRange(ps,'B5:B9',yellow);styleRange(ps,'B11:B11',yellow);styleRange(ps,'B14:B'+(row-1),yellow);
   ps['!rows']=[{hpt:28},{hpt:32}];
   eachCell(ws,()=>{});

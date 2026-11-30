@@ -243,7 +243,7 @@ function showContractReview(raw){
   const eq=liveEquivalent(f);
   if(eq) notes.push('按这份合同的部位单价折合活牛约 '+eq+' 元/kg（2025 年主产省活牛均价 26–28 元/kg，可据此判断这单贵不贵）。');
   if(data.risks.length) notes.push('条款提示：'+data.risks.join('；'));
-  const enabled=new Set(); keys.forEach(key=>Object.entries(MODULE_DEFS).forEach(([module,def])=>{if(def.fields.includes(key)&&V.modules[module]===false) enabled.add(MODULE_DEFS[module].label);}));
+  const enabled=new Set(); keys.forEach(key=>{ if(f[key]>0) Object.entries(MODULE_DEFS).forEach(([module,def])=>{if(def.fields.includes(key)&&V.modules[module]===false) enabled.add(MODULE_DEFS[module].label);}); });
   if(enabled.size) notes.push('确认后将重新启用：'+[...enabled].join('、')+'。');
   notes.push('未列出的字段保持原值；利润由牛巴士公式重新计算。');
   document.getElementById('contractSummary').textContent=notes.join('\n');
@@ -256,7 +256,8 @@ function applyContract(){
     if(contractParty==='buyer'&&PRICE_KEYS.includes(key)) return;
     const input=document.querySelector('[name="'+key+'"]'); if(!input) return;
     input.value=value;
-    Object.entries(MODULE_DEFS).forEach(([module,def])=>{if(def.fields.includes(key)&&V.modules[module]===false) enabled.add(module);});
+    // 只为正数重新启用环节：合同写"不计价"填 0 时，不动你手动关掉的开关
+    if(value>0) Object.entries(MODULE_DEFS).forEach(([module,def])=>{if(def.fields.includes(key)&&V.modules[module]===false) enabled.add(module);});
   });
   enabled.forEach(module=>setModule(module,true));
   save(); render(); closeContract();

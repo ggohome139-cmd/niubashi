@@ -316,7 +316,7 @@
         <div class="note" id="wtNote"></div>
       </div>
 
-      <div class="card">
+      <div class="card" data-module="byproduct">
         <h3><span class="tag">副产</span>牛下水及其他副产品</h3>
         <div class="toggle">
           <button id="mSet" class="on" onclick="setOffalMode('set')">整套一口价（默认）</button>
@@ -555,9 +555,10 @@ const MODULE_DEFS={
   slaughter:{label:'屠宰分割',fields:['slaughterFee','slaughterQua','chillFee','cutPack','coldStore','plantOH','harmless']},
   distribution:{label:'冷链分销',fields:['coldFreight','stallFee','commission','dUnload','whFee']},
   sales:{label:'销售费用',fields:['platform','delivery','saleLoss','bonus','mkt','tax']},
-  finance:{label:'金融配套',fields:['finRatio','finDays','finRate','guarRate','scfRate','billRatio','billRate','billDays','badDebt']}
+  finance:{label:'金融配套',fields:['finRatio','finDays','finRate','guarRate','scfRate','billRatio','billRate','billDays','badDebt']},
+  byproduct:{label:'下水与副产品',fields:['offalSetPrice','hidePrice','bonePrice','otherBy','ob_baiye_w','ob_baiye_p','ob_du_w','ob_du_p','ob_chang_w','ob_chang_p','ob_zang_w','ob_zang_p','ob_tou_w','ob_tou_p','ob_she_w','ob_she_p','ob_xue_w','ob_xue_p','ob_other']}
 };
-const DEFAULT_MODULES={transport:true,slaughter:true,distribution:false,sales:true,finance:false};
+const DEFAULT_MODULES={transport:true,slaughter:true,distribution:false,sales:true,finance:false,byproduct:true};
 let V={modules:Object.assign({},DEFAULT_MODULES)};
 
 function num(name){ const el=document.querySelector('[name="'+name+'"]'); const v=parseFloat(el&&el.value); return isNaN(v)?0:v; }
@@ -944,7 +945,8 @@ function setModule(key,enabled){
   if(card){
     card.classList.toggle('module-off',!enabled);
     const btn=card.querySelector('.module-switch');
-    btn.classList.toggle('on',enabled); btn.textContent=enabled?'✓ 已启用':'未启用 · 不计费';
+    const isRev=key==='byproduct';
+    btn.classList.toggle('on',enabled); btn.textContent=enabled?'✓ 已启用':'未启用 · 不计'+(isRev?'收入':'费');
     btn.setAttribute('aria-pressed',String(enabled));
     card.classList.toggle('collapsed',!enabled);
   }
@@ -955,12 +957,13 @@ function setupModules(){
     const key=card.dataset.module, h=card.querySelector('h3'), enabled=V.modules[key]!==false;
     const title=document.createElement('span'); title.className='card-title';
     [...h.childNodes].forEach(n=>title.appendChild(n)); h.appendChild(title);
+    const isRev=key==='byproduct';
     const btn=document.createElement('button'); btn.type='button'; btn.className='module-switch'+(enabled?' on':'');
-    btn.textContent=enabled?'✓ 已启用':'未启用 · 不计费'; btn.setAttribute('aria-pressed',String(enabled));
-    btn.title='关闭后此环节费用按 0 计入，但保留全部输入；折叠本身不影响计费。';
+    btn.textContent=enabled?'✓ 已启用':'未启用 · 不计'+(isRev?'收入':'费'); btn.setAttribute('aria-pressed',String(enabled));
+    btn.title='关闭后'+(isRev?'副产品收入':'此环节费用')+'按 0 计入，但保留全部输入；折叠本身不影响计费。';
     btn.addEventListener('click',e=>{e.stopPropagation();setModule(key,V.modules[key]===false);});
     h.appendChild(btn);
-    const note=document.createElement('div'); note.className='module-note'; note.textContent='本环节未启用，费用暂按 0 计；原输入仍保留。';
+    const note=document.createElement('div'); note.className='module-note'; note.textContent=key==='byproduct'?'本环节未启用，副产品收入暂按 0 计（下水·牛皮·牛骨·补贴都不算收入）；原输入仍保留。':'本环节未启用，费用暂按 0 计；原输入仍保留。';
     card.insertBefore(note,h.nextSibling); card.classList.toggle('module-off',!enabled);
   });
 }
